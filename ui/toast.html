@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Morph</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: #ffffff; --border: #dedee6; --text: #15151c; --text-2: #5b5b6b; --track: #e8e8ee;
+  --accent: #5a4bf0; --good: #0f9960; --bad: #d12f4a; --hover: #f0f0f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --surface: #1c1c22; --border: #34343f; --text: #f1f1f5; --text-2: #a9a9b8; --track: #30303a; --accent: #8577ff; --good: #3ecf8e; --bad: #ff6b81; --hover: #2a2a33; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { font: 13.5px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; padding: 10px; -webkit-font-smoothing: antialiased; }
+.card {
+  height: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .12);
+  display: grid; grid-template-columns: 40px 1fr auto; column-gap: 12px; align-items: center; padding: 0 12px 0 16px;
+  opacity: 0; transform: translateY(8px); transition: opacity .18s ease, transform .18s ease;
+}
+.card.in { opacity: 1; transform: none; }
+.ring { width: 40px; height: 40px; position: relative; display: grid; place-items: center; }
+.ring svg.r { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3.5; }
+.ring .t { stroke: var(--track); }
+.ring .p { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 103.67; stroke-dashoffset: 103.67; transition: stroke-dashoffset .25s ease, stroke .2s; }
+.ring.spin svg.r { animation: spin 1s linear infinite; }
+.ring.spin .p { stroke-dashoffset: 72; }
+@keyframes spin { to { transform: rotate(270deg); } }
+.ring img { width: 20px; height: 20px; transition: opacity .15s; }
+.ring .mark { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; transform: scale(0); transition: transform .22s cubic-bezier(.2, 1.4, .4, 1); }
+.ring .mark svg { width: 20px; height: 20px; }
+.ring.done .mark { transform: scale(1); background: var(--good); }
+.ring.fail .mark { transform: scale(1); background: var(--bad); }
+.ring.done svg.r, .ring.fail svg.r, .ring.done img, .ring.fail img { opacity: 0; }
+.body { min-width: 0; }
+.title { font: 600 14.5px "Segoe UI Variable Display", "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sub.one { -webkit-line-clamp: 1; }
+.side { display: flex; align-items: center; gap: 4px; }
+button { font: inherit; cursor: pointer; }
+.act { height: 34px; padding: 0 14px; border-radius: 9px; border: 0; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+.act:hover { filter: brightness(1.08); }
+.x { width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--text-2); display: grid; place-items: center; }
+.x:hover { background: var(--hover); color: var(--text); }
+.x svg { width: 13px; height: 13px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="ring spin" id="ring">
+    <svg class="r" viewBox="0 0 40 40"><circle class="t" cx="20" cy="20" r="16.5"/><circle class="p" id="arc" cx="20" cy="20" r="16.5"/></svg>
+    <img src="icon.png" alt="">
+    <div class="mark" id="mark"></div>
+  </div>
+  <div class="body">
+    <div class="title" id="title">Working…</div>
+    <div class="sub one" id="sub"></div>
+  </div>
+  <div class="side">
+    <button class="act" id="act" type="button" hidden>Show in folder</button>
+    <button class="x" id="close" type="button" title="Cancel" aria-label="Cancel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+</div>
+<script src="backend.js"></script>
+<script src="toast.js"></script>
+</body>
+</html>

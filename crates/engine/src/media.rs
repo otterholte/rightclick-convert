@@ -322,7 +322,8 @@ pub fn convert(
             let mut a = input_args.clone();
             a.extend(os(&[
                 "-map", "0:v:0", "-map", "0:a:0?", "-vf", &scale_filter(opts.max_dim), "-c:v", "libvpx-vp9", "-crf", crf,
-                "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "5", "-pix_fmt", "yuv420p", "-c:a",
+                "-b:v", "0", "-row-mt", "1", "-tile-columns", "2", "-threads", "16", "-deadline", "realtime", "-cpu-used",
+                level.pick("6", "6", "5", "4"), "-pix_fmt", "yuv420p", "-c:a",
                 "libopus", "-b:a", level.pick("160k", "128k", "96k", "64k"),
             ]));
             a.push(tmp.clone().into());

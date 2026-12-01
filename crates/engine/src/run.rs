@@ -127,6 +127,49 @@ impl Tracker<'_> {
     }
 }
 
+/// Total tries per file. Many failures are passing: a file still being
+/// written, a busy disk, a sync tool holding a lock, a GPU hiccup.
+pub const ATTEMPTS: u32 = 3;
+
+/// Failures that will be exactly the same next time: do not waste time on them.
+fn is_permanent(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    [
+        "cancelled",
+        "password",
+        "no sound",
+        "no selectable text",
+        "has no pages",
+        "cannot be converted to",
+        "cannot be compressed",
+        "cannot be combined",
+        "at least two",
+        "is not installed",
+        "does not know",
+        "cannot convert .",
+    ]
+    .iter()
+    .any(|s| m.contains(s))
+}
+
+/// Run `op`, trying again after a short pause if it fails for a reason that
+/// might not last.
+fn with_retries<T>(cancel: &AtomicBool, mut op: impl FnMut() -> Result<T>) -> Result<T> {
+    let mut attempt = 1;
+    loop {
+        match op() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                if attempt >= ATTEMPTS || cancel.load(Ordering::Relaxed) || is_permanent(&e.to_string()) {
+                    return Err(e);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250 * attempt as u64));
+                attempt += 1;
+            }
+        }
+    }
+}
+
 /// Which format a file ends up as, or why it cannot.
 pub fn resolve_target(path: &Path, opts: &Options) -> Result<(Kind, String)> {
     let ext = ext_of(path);
@@ -264,11 +307,11 @@ fn run_merge(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, tracker: &
     };
     let target = opts.to.to_ascii_lowercase();
     let result: Result<PathBuf> = if all(Kind::Image) && (target == "pdf" || target.is_empty()) {
-        pdf::images_to_pdf(inputs, opts, cancel, &progress)
+        with_retries(cancel, || pdf::images_to_pdf(inputs, opts, cancel, &progress))
     } else if all(Kind::Pdf) && matches!(target.as_str(), "pdf" | "" | "same") {
-        pdf::merge(inputs, opts, cancel, &progress)
+        with_retries(cancel, || pdf::merge(inputs, opts, cancel, &progress))
     } else if all(Kind::Audio) {
-        media::combine_audio(inputs, &target, opts, cancel, &progress)
+        with_retries(cancel, || media::combine_audio(inputs, &target, opts, cancel, &progress))
     } else {
         Err(anyhow!("These files cannot be combined into one. Combine images into a PDF, PDFs together, or audio files together."))
     };
@@ -330,8 +373,10 @@ fn run_each(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, tracker: &T
         tracker.start(item.index);
         let progress = |f: f32| tracker.progress(item.index, f);
         // A bad file must never take the whole batch down with it.
-        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| convert_one(item, opts, cancel, &progress)))
-            .unwrap_or_else(|_| Err(anyhow!("This file could not be converted")));
+        let res = with_retries(cancel, || {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| convert_one(item, opts, cancel, &progress)))
+                .unwrap_or_else(|_| Err(anyhow!("This file could not be converted")))
+        });
         match res {
             Ok(c) => tracker.done(item.index, &item.path, c, started),
             Err(e) => tracker.failed(item.index, e.to_string()),
@@ -397,9 +442,43 @@ fn run_office(app: office::App, batch: Vec<&Planned>, opts: &Options, cancel: &A
         }
         office::Update::Failed(i, e) => tracker.failed(i, e),
     };
-    if let Err(e) = office::run_batch(app, &items, opts.compress, cancel, &on) {
-        for i in &items {
-            tracker.failed(i.index, e.to_string());
+    // Failures are held back and retried with a fresh copy of the Office app;
+    // only what still fails on the last try is reported.
+    let mut pending: Vec<office::Item> = items.iter().map(clone_item).collect();
+    for attempt in 1..=ATTEMPTS {
+        let failures: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
+        let last = attempt == ATTEMPTS;
+        let on_try = |u: office::Update| match u {
+            office::Update::Failed(i, e) if !last && !is_permanent(&e) && e != "Cancelled" => {
+                failures.lock().unwrap().push((i, e));
+            }
+            other => on(other),
+        };
+        if let Err(e) = office::run_batch(app, &pending, opts.compress, cancel, &on_try) {
+            for i in &pending {
+                tracker.failed(i.index, e.to_string());
+            }
+            return;
         }
+        let failed = failures.into_inner().unwrap();
+        if failed.is_empty() {
+            return;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            for (i, _) in failed {
+                tracker.failed(i, "Cancelled".into());
+            }
+            return;
+        }
+        pending = pending.iter().filter(|p| failed.iter().any(|(i, _)| *i == p.index)).map(clone_item).collect();
+        for p in &pending {
+            // A half-written result from the failed try must not block the name.
+            let _ = if p.output.is_dir() { std::fs::remove_dir_all(&p.output) } else { std::fs::remove_file(&p.output) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
     }
+}
+
+fn clone_item(i: &office::Item) -> office::Item {
+    office::Item { index: i.index, input: i.input.clone(), output: i.output.clone(), format: i.format.clone() }
 }

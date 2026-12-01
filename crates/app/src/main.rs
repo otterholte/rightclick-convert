@@ -1,3 +1,523 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod gather;
+mod integration;
+mod settings;
+
+use morph_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
+use morph_engine::run::{run, Event, Summary};
+use morph_engine::{Level, Options};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+// ---------------------------------------------------------------- arguments
+
+enum Mode {
+    /// The normal window, optionally with files already loaded.
+    App { files: Vec<PathBuf> },
+    /// A right-click action: convert straight away and show a small toast.
+    Quick { action: String, files: Vec<PathBuf>, gathered: bool },
+    /// "More options…" from the right-click menu.
+    Open { files: Vec<PathBuf>, gathered: bool },
+    InstallMenu,
+    RemoveMenu,
+}
+
+fn read_list(path: &str) -> Vec<PathBuf> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let _ = std::fs::remove_file(path);
+    text.lines()
+        .map(|l| l.trim().trim_start_matches('\u{feff}'))
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+fn parse_args(args: &[String]) -> Mode {
+    let mut files = Vec::new();
+    let mut quick: Option<String> = None;
+    let mut open = false;
+    let mut gathered = false;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--install-menu" => return Mode::InstallMenu,
+            "--remove-menu" => return Mode::RemoveMenu,
+            "--quick" => quick = it.next().cloned(),
+            "--open" => open = true,
+            "--list" => {
+                if let Some(p) = it.next() {
+                    files.extend(read_list(p));
+                    gathered = true;
+                }
+            }
+            other if other.starts_with("--") => {}
+            other => files.push(PathBuf::from(other)),
+        }
+    }
+    match quick {
+        Some(action) if !files.is_empty() => Mode::Quick { action, files, gathered },
+        _ if open => Mode::Open { files, gathered },
+        _ => Mode::App { files },
+    }
+}
+
+/// Start another copy of Morph with a (possibly long) list of files.
+fn spawn_self(flags: &[&str], files: &[PathBuf]) {
+    let list = std::env::temp_dir().join(format!("morph-list-{}-{}.txt", std::process::id(), files.len()));
+    let text: String = files.iter().map(|p| format!("{}\n", p.to_string_lossy())).collect();
+    if std::fs::write(&list, text).is_err() {
+        return;
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).args(flags).arg("--list").arg(&list).spawn();
+    }
+}
+
+// -------------------------------------------------------------- main window
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileInfo {
+    path: String,
+    name: String,
+    ext: String,
+    kind: Kind,
+    size: u64,
+    compress_target: Option<&'static str>,
+}
+
+fn collect(path: &Path, depth: u32, out: &mut Vec<PathBuf>) {
+    if out.len() >= 5000 {
+        return;
+    }
+    if path.is_dir() {
+        if depth > 6 {
+            return;
+        }
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        entries.sort();
+        for e in entries {
+            let hidden = e.file_name().map(|n| n.to_string_lossy().starts_with('.')).unwrap_or(false);
+            if !hidden {
+                collect(&e, depth + 1, out);
+            }
+        }
+    } else if kind_of(path).is_some() {
+        out.push(path.to_path_buf());
+    }
+}
+
+#[tauri::command(async)]
+fn inspect(paths: Vec<String>) -> Vec<FileInfo> {
+    let mut files = Vec::new();
+    for p in paths {
+        collect(Path::new(&p), 0, &mut files);
+    }
+    files
+        .into_iter()
+        .filter_map(|p| {
+            let kind = kind_of(&p)?;
+            let ext = ext_of(&p);
+            Some(FileInfo {
+                name: p.file_name()?.to_string_lossy().to_string(),
+                size: std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0),
+                compress_target: compress_target(&ext),
+                path: p.to_string_lossy().to_string(),
+                ext,
+                kind,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn catalog() -> serde_json::Value {
+    let word = morph_engine::office::installed(morph_engine::office::App::Word);
+    let mut map = serde_json::Map::new();
+    for kind in [Kind::Image, Kind::Video, Kind::Audio, Kind::Pdf, Kind::Document, Kind::Spreadsheet, Kind::Presentation] {
+        let mut targets = catalog::targets_for_kind(kind);
+        if kind == Kind::Pdf && !word {
+            targets.retain(|t| t.id != "docx");
+        }
+        let key = serde_json::to_value(kind).unwrap().as_str().unwrap().to_string();
+        map.insert(key, serde_json::to_value(targets).unwrap());
+    }
+    serde_json::Value::Object(map)
+}
+
+#[derive(Default)]
+struct AppState {
+    cancel: Arc<AtomicBool>,
+    initial: Mutex<Vec<PathBuf>>,
+}
+
+#[derive(Serialize, Clone)]
+struct JobEvent<'a> {
+    job: &'a str,
+    event: Event,
+}
+
+#[tauri::command]
+fn convert(app: AppHandle, state: tauri::State<AppState>, job: String, paths: Vec<String>, options: Options) {
+    let cancel = state.cancel.clone();
+    cancel.store(false, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        // Progress can arrive hundreds of times a second; the window only
+        // needs a few updates per file.
+        let last: Mutex<std::collections::HashMap<usize, (std::time::Instant, f32)>> = Mutex::new(Default::default());
+        run(&inputs, &options, &cancel, &|event: Event| {
+            if let Event::ItemProgress { index, fraction } = &event {
+                let mut last = last.lock().unwrap();
+                let now = std::time::Instant::now();
+                if let Some((t, f)) = last.get(index) {
+                    if now.duration_since(*t).as_millis() < 80 && fraction - f < 0.2 {
+                        return;
+                    }
+                }
+                last.insert(*index, (now, *fraction));
+            }
+            let _ = app.emit("job-event", JobEvent { job: &job, event });
+        });
+    });
+}
+
+#[tauri::command]
+fn cancel(state: tauri::State<AppState>) {
+    state.cancel.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn initial_files(state: tauri::State<AppState>) -> Vec<String> {
+    std::mem::take(&mut *state.initial.lock().unwrap())
+        .into_iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect()
+}
+
+#[tauri::command]
+fn reveal(path: String) {
+    use std::os::windows::process::CommandExt;
+    let p = Path::new(&path);
+    let mut cmd = std::process::Command::new("explorer.exe");
+    if p.is_dir() {
+        cmd.arg(p);
+    } else if p.exists() {
+        cmd.raw_arg(format!("/select,\"{}\"", path));
+    } else if let Some(parent) = p.parent() {
+        cmd.arg(parent);
+    }
+    let _ = cmd.spawn();
+}
+
+#[tauri::command(async)]
+fn thumb(path: String) -> Option<String> {
+    use base64::Engine;
+    let p = Path::new(&path);
+    if kind_of(p) != Some(Kind::Image) || std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) > 80_000_000 {
+        return None;
+    }
+    let loaded = morph_engine::image_conv::load(p, Some(96)).ok()?;
+    let small = loaded.px.fit(96).ok()?;
+    let jpg = morph_engine::image_conv::encode_jpg(&small, 78, None, false).ok()?;
+    Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg)))
+}
+
+#[tauri::command(async)]
+fn get_settings() -> serde_json::Value {
+    let s = settings::load();
+    serde_json::json!({
+        "quickCompress": s.quick_compress,
+        "gpu": s.gpu,
+        "gpuAvailable": morph_engine::media::nvenc_available(),
+        "menu": integration::is_installed(),
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[tauri::command]
+fn set_settings(patch: serde_json::Value) {
+    let mut s = settings::load();
+    if let Some(v) = patch.get("quickCompress").and_then(|v| v.as_str()).and_then(Level::parse) {
+        s.quick_compress = v;
+    }
+    if let Some(v) = patch.get("gpu").and_then(|v| v.as_bool()) {
+        s.gpu = v;
+    }
+    settings::save(&s);
+}
+
+#[tauri::command]
+fn set_menu(on: bool) -> bool {
+    let _ = if on { integration::install() } else { integration::remove() };
+    integration::is_installed()
+}
+
+// -------------------------------------------------------------------- toast
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct QuickInfo {
+    /// "convert", "compress" or "combine".
+    verb: String,
+    /// Display name of the target format, when converting.
+    target: Option<String>,
+    total: usize,
+    names: Vec<String>,
+}
+
+struct QuickState {
+    info: QuickInfo,
+    files: Vec<PathBuf>,
+    events: Mutex<Vec<Event>>,
+    summary: Mutex<Option<Summary>>,
+    cancel: AtomicBool,
+    app: Mutex<Option<AppHandle>>,
+}
+
+fn quick_options(action: &str, files: &[PathBuf]) -> (Options, QuickInfo) {
+    let s = settings::load();
+    let mut opts = Options { gpu: s.gpu, ..Default::default() };
+    let first_kind = files.first().and_then(|f| kind_of(f));
+    let names = files
+        .iter()
+        .map(|f| f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+        .collect();
+    let mut info = QuickInfo { verb: "convert".into(), target: None, total: files.len(), names };
+    match action {
+        "compress" => {
+            opts.compress = Level::Balanced;
+            info.verb = "compress".into();
+        }
+        "combine" => {
+            opts.merge = true;
+            opts.compress = s.quick_compress;
+            opts.to = match first_kind {
+                Some(Kind::Audio) => "mp3".into(),
+                _ => "pdf".into(),
+            };
+            info.verb = "combine".into();
+            // One file cannot be combined; make it a plain conversion instead.
+            if files.len() < 2 {
+                opts.merge = false;
+                info.verb = "convert".into();
+                info.target = Some(if opts.to == "mp3" { "MP3".into() } else { "PDF".into() });
+            }
+        }
+        target => {
+            opts.to = target.to_string();
+            opts.compress = s.quick_compress;
+            let label = first_kind
+                .map(catalog::targets_for_kind)
+                .unwrap_or_default()
+                .into_iter()
+                .chain(catalog::GIF_EXTRA_TARGETS.iter().cloned())
+                .find(|t| t.id == target)
+                .map(|t| t.label.to_string())
+                .unwrap_or_else(|| target.to_uppercase());
+            info.target = Some(label);
+        }
+    }
+    (opts, info)
+}
+
+#[tauri::command]
+fn quick_state(state: tauri::State<Arc<QuickState>>) -> serde_json::Value {
+    serde_json::json!({
+        "info": state.info,
+        "events": *state.events.lock().unwrap(),
+        "summary": *state.summary.lock().unwrap(),
+    })
+}
+
+#[tauri::command]
+fn quick_close(app: AppHandle, state: tauri::State<Arc<QuickState>>) {
+    state.cancel.store(true, Ordering::Relaxed);
+    app.exit(0);
+}
+
+#[tauri::command]
+fn open_app(state: tauri::State<Arc<QuickState>>) {
+    spawn_self(&["--open"], &state.files);
+}
+
+fn run_quick(action: String, files: Vec<PathBuf>) {
+    let (opts, info) = quick_options(&action, &files);
+    let state = Arc::new(QuickState {
+        info,
+        files: files.clone(),
+        events: Mutex::new(Vec::new()),
+        summary: Mutex::new(None),
+        cancel: AtomicBool::new(false),
+        app: Mutex::new(None),
+    });
+
+    // Start converting immediately; the toast catches up when it has drawn.
+    let worker_state = state.clone();
+    let worker = std::thread::spawn(move || {
+        let st = worker_state.clone();
+        let last_progress = Mutex::new(std::time::Instant::now());
+        let summary = run(&files, &opts, &st.cancel, &|event: Event| {
+            if matches!(event, Event::ItemProgress { .. }) {
+                let mut last = last_progress.lock().unwrap();
+                if last.elapsed().as_millis() < 60 {
+                    return;
+                }
+                *last = std::time::Instant::now();
+            } else {
+                st.events.lock().unwrap().push(event.clone());
+            }
+            if let Some(app) = st.app.lock().unwrap().as_ref() {
+                let _ = app.emit("quick-event", event);
+            }
+        });
+        *worker_state.summary.lock().unwrap() = Some(summary);
+    });
+
+    let setup_state = state.clone();
+    let app = tauri::Builder::default()
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![quick_state, quick_close, open_app, reveal])
+        .setup(move |app| {
+            let (w, h) = (480.0, 128.0);
+            let mut builder = WebviewWindowBuilder::new(app, "toast", WebviewUrl::App("toast.html".into()))
+                .title("Morph")
+                .inner_size(w, h)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .resizable(false)
+                .maximizable(false)
+                .minimizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focused(false)
+                .visible(false);
+            if let Ok(Some(m)) = app.primary_monitor() {
+                let scale = m.scale_factor();
+                let area = m.work_area();
+                let x = (area.position.x as f64 + area.size.width as f64) / scale - w - 12.0;
+                let y = (area.position.y as f64 + area.size.height as f64) / scale - h - 12.0;
+                builder = builder.position(x, y);
+            }
+            let window = builder.build()?;
+            // If the page never reports in, show the window anyway.
+            let fallback = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let _ = fallback.show();
+            });
+            *setup_state.app.lock().unwrap() = Some(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(_) => {
+            // No window (WebView2 missing or busy): the files still get converted.
+            let _ = worker.join();
+            morph_engine::office::finish_cleanup();
+            return;
+        }
+    };
+    app.run(|_, event| {
+        if let tauri::RunEvent::Exit = event {
+            morph_engine::office::finish_cleanup();
+        }
+    });
+}
+
+fn run_app(files: Vec<PathBuf>) {
+    let state = AppState::default();
+    *state.initial.lock().unwrap() = files;
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A second launch hands its files to the window that is already open.
+            let files = match parse_args(&argv[1..]) {
+                Mode::App { files } | Mode::Open { files, .. } => files,
+                _ => vec![],
+            };
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            if !files.is_empty() {
+                let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
+                let _ = app.emit("files-added", list);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu
+        ])
+        .setup(|app| {
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Morph")
+                .inner_size(1000.0, 700.0)
+                .min_inner_size(760.0, 540.0)
+                .decorations(false)
+                .shadow(true)
+                .center()
+                .visible(false)
+                .build()?;
+            let fallback = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                let _ = fallback.show();
+            });
+            // Warm the graphics-card check so Settings opens instantly.
+            std::thread::spawn(|| {
+                morph_engine::media::nvenc_available();
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Morph could not start");
+    app.run(|app, event| match event {
+        tauri::RunEvent::ExitRequested { .. } => {
+            app.state::<AppState>().cancel.store(true, Ordering::Relaxed);
+        }
+        tauri::RunEvent::Exit => morph_engine::office::finish_cleanup(),
+        _ => {}
+    });
+}
+
 fn main() {
-    println!("Hello, world!");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match parse_args(&args) {
+        Mode::InstallMenu => {
+            let ok = integration::install().is_ok();
+            std::process::exit(if ok { 0 } else { 1 });
+        }
+        Mode::RemoveMenu => {
+            let _ = integration::remove();
+        }
+        Mode::Quick { action, files, gathered } => {
+            let files = if gathered || files.len() != 1 {
+                files
+            } else {
+                match gather::gather(&format!("quick-{action}"), &files[0]) {
+                    Some(all) => all,
+                    None => return,
+                }
+            };
+            run_quick(action, files);
+        }
+        Mode::Open { files, gathered } => {
+            if gathered || files.len() != 1 {
+                run_app(files);
+            } else if let Some(all) = gather::gather("open", &files[0]) {
+                run_app(all);
+            }
+        }
+        Mode::App { files } => run_app(files),
+    }
 }

@@ -240,6 +240,19 @@ def main():
         case("mislabeled-still-converts", "image", ["--to", "webp", bad / "mislabeled.png"], "webp")
         case("missing-file", "image", ["--to", "png", bad / "nope.jpg"], "png", expect_fail="could not be found")
 
+        # A file that cannot be read at first (still downloading, locked by a
+        # sync tool...) must be retried, not reported as failed.
+        late = OUT / "retry"
+        if late.exists():
+            shutil.rmtree(late)
+        late.mkdir(parents=True)
+        t0 = time.time()
+        proc = subprocess.Popen([str(CLI), "--quiet", "--to", "png", str(late / "late.jfif")], stdout=subprocess.PIPE, text=True)
+        time.sleep(0.35)
+        shutil.copy(IN / "gray.jpg", late / "late.jfif")
+        out, _ = proc.communicate(timeout=60)
+        ok = (late / "late.png").exists() and '"itemFailed"' not in out
+        results.append(("image", "retries-until-it-works", "ok" if ok else "FAIL", "recovered on a later attempt" if ok else out[-300:], time.time() - t0))
     if want(groups, "video"):
         def codec(name):
             def f(outs, fin):
@@ -295,6 +308,8 @@ def main():
             t = outs[0].read_text(encoding="utf-8", errors="replace")
             assert "Quarterly report" in t and "Paragraph 40" in t, "text is missing"
             return "words ok"
+        case("two-pdfs-one-job", "pdf", ["--to", "jpg", "--compress", "max", IN / "text.pdf", photos_pdf], "jpg",
+             extra=lambda outs, fin: f"{fin['done']} PDFs" if fin["done"] == 2 else (_ for _ in ()).throw(AssertionError(f"{fin['done']} of 2")))
         case("pdf-text-content", "pdf", ["--to", "txt", IN / "text.pdf"], "txt", extra=has_words)
         case("pdf-scan-has-no-text", "pdf", ["--to", "txt", photos_pdf], "txt", expect_fail="no selectable text")
         bad = OUT / "_bad"

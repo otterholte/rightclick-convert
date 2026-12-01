@@ -124,12 +124,33 @@ pub fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
 /// Write to a temp file beside the destination and rename, so a cancelled or
 /// failed conversion never leaves a half-written result behind.
 pub fn write_atomic(dest: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    const HIDDEN: u32 = 0x2;
     let tmp = temp_sibling(dest);
-    std::fs::write(&tmp, bytes).map_err(|e| anyhow!("Could not write {}: {e}", dest.display()))?;
-    std::fs::rename(&tmp, dest).map_err(|e| {
+    let _ = std::fs::remove_file(&tmp);
+    let fail = |e: std::io::Error| anyhow!("Could not write {}: {e}", dest.display());
+    // Hidden while it is being written, so the folder you are looking at does
+    // not flicker with half-finished files.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .attributes(HIDDEN)
+        .open(&tmp)
+        .map_err(fail)?;
+    if let Err(e) = file.write_all(bytes) {
+        drop(file);
         let _ = std::fs::remove_file(&tmp);
-        anyhow!("Could not write {}: {e}", dest.display())
-    })
+        return Err(fail(e));
+    }
+    drop(file);
+    if let Err(e) = std::fs::rename(&tmp, dest) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(fail(e));
+    }
+    let wide: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dest.as_os_str()).chain(Some(0)).collect();
+    unsafe { windows_sys::Win32::Storage::FileSystem::SetFileAttributesW(wide.as_ptr(), 0x80) }; // FILE_ATTRIBUTE_NORMAL
+    Ok(())
 }
 
 pub fn temp_sibling(dest: &Path) -> PathBuf {

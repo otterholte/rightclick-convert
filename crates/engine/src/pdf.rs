@@ -12,15 +12,28 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-/// PDFium is one shared native library: only one PDF job touches it at a time.
-static PDFIUM_LOCK: Mutex<()> = Mutex::new(());
+/// PDFium is one shared native library: it is loaded once, and only one PDF
+/// job touches it at a time.
+static PDFIUM: Mutex<Option<Pdfium>> = Mutex::new(None);
 
-fn pdfium() -> Result<Pdfium> {
-    let bindings = Pdfium::bind_to_library(pdfium_path()?)
-        .map_err(|e| anyhow!("The PDF engine could not start ({e})"))?;
-    Ok(Pdfium::new(bindings))
+struct PdfiumGuard(std::sync::MutexGuard<'static, Option<Pdfium>>);
+
+impl std::ops::Deref for PdfiumGuard {
+    type Target = Pdfium;
+    fn deref(&self) -> &Pdfium {
+        self.0.as_ref().expect("pdfium is initialised before the guard is handed out")
+    }
 }
 
+fn pdfium() -> Result<PdfiumGuard> {
+    let mut guard = PDFIUM.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        let bindings = Pdfium::bind_to_library(pdfium_path()?)
+            .map_err(|e| anyhow!("The PDF engine could not start ({e})"))?;
+        *guard = Some(Pdfium::new(bindings));
+    }
+    Ok(PdfiumGuard(guard))
+}
 fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>> {
     pdfium.load_pdf_from_file(path, None).map_err(|e| {
         let s = format!("{e:?}");
@@ -35,7 +48,6 @@ fn open<'a>(pdfium: &'a Pdfium, path: &Path) -> Result<PdfDocument<'a>> {
 }
 
 pub fn page_count(path: &Path) -> Result<usize> {
-    let _g = PDFIUM_LOCK.lock().unwrap();
     let pdfium = pdfium()?;
     let doc = open(&pdfium, path)?;
     Ok(doc.pages().len() as usize)
@@ -50,7 +62,6 @@ pub fn to_images(
     cancel: &AtomicBool,
     progress: &(dyn Fn(f32) + Sync),
 ) -> Result<PathBuf> {
-    let _g = PDFIUM_LOCK.lock().unwrap();
     let pdfium = pdfium()?;
     let doc = open(&pdfium, input)?;
     let n = doc.pages().len() as usize;
@@ -121,7 +132,6 @@ pub fn to_images(
 }
 
 pub fn to_text(input: &Path, opts: &Options, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<PathBuf> {
-    let _g = PDFIUM_LOCK.lock().unwrap();
     let pdfium = pdfium()?;
     let doc = open(&pdfium, input)?;
     let n = doc.pages().len() as usize;
@@ -153,7 +163,6 @@ pub fn merge(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, progress: 
     if inputs.len() < 2 {
         bail!("Pick at least two PDFs to merge");
     }
-    let _g = PDFIUM_LOCK.lock().unwrap();
     let pdfium = pdfium()?;
     let mut out_doc = pdfium
         .create_new_pdf()
@@ -481,7 +490,6 @@ pub fn compress(input: &Path, opts: &Options, cancel: &AtomicBool, progress: &(d
     let tmp = temp_sibling(&out);
     std::fs::write(&tmp, &bytes).map_err(|e| anyhow!("Could not write the result: {e}"))?;
     let check = (|| -> Result<bool> {
-        let _g = PDFIUM_LOCK.lock().unwrap();
         let pdfium = pdfium()?;
         let before = open(&pdfium, input)?.pages().len();
         let after = open(&pdfium, &tmp)?.pages().len();
