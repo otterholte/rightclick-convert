@@ -1,0 +1,20 @@
+﻿[workspace]
+resolver = "2"
+members = ["crates/engine", "crates/app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 3
+codegen-units = 16
+incremental = true
+debug = false
+strip = true
+panic = "unwind"
+
+# Dependencies are compiled once; make them as fast as possible.
+[profile.release.package."*"]
+opt-level = 3
+codegen-units = 4

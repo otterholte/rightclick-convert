@@ -1,0 +1,5 @@
+﻿target/
+vendor/
+testdata/
+*.log
+crates/app/gen/

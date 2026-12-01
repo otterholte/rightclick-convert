@@ -1,0 +1,13 @@
+﻿{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Morph",
+  "version": "1.0.0",
+  "identifier": "app.morph.converter",
+  "build": { "frontendDist": "../../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}
