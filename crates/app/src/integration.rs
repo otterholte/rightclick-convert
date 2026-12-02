@@ -2,7 +2,7 @@
 //! user's registry hive: no administrator rights, nothing system-wide.
 
 use anyhow::Result;
-use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, SHELL_PACKAGE};
+use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, COMPRESS_PACKAGE, SHELL_PACKAGE};
 use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -236,46 +236,87 @@ fn modern_available() -> bool {
 }
 
 fn package_registered() -> bool {
+    is_registered(SHELL_PACKAGE)
+}
+
+fn is_registered(package: &str) -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let Ok(packages) = hkcu.open_subkey(
         "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages",
     ) else {
         return false;
     };
-    let prefix = format!("{}_", SHELL_PACKAGE.to_lowercase());
+    let prefix = format!("{}_", package.to_lowercase());
     packages.enum_keys().flatten().any(|k| k.to_lowercase().starts_with(&prefix))
 }
 
-fn manifest() -> String {
+/// Windows 11 puts all of one package's commands under a submenu named after
+/// the package, which would push the formats a level too deep (it only shows
+/// one submenu level). So Convert and Compress are two packages.
+enum Menu {
+    Convert,
+    Compress,
+}
+
+impl Menu {
+    fn package(&self) -> &'static str {
+        match self {
+            Menu::Convert => SHELL_PACKAGE,
+            Menu::Compress => COMPRESS_PACKAGE,
+        }
+    }
+    /// Where the package's manifest and logos live (its install location);
+    /// the app folder is the external location for both.
+    fn dir(&self) -> PathBuf {
+        match self {
+            Menu::Convert => install_dir(),
+            Menu::Compress => install_dir().join("compress-menu"),
+        }
+    }
+}
+
+fn manifest(menu: &Menu) -> String {
+    let class = |clsid| {
+        format!(
+            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            guid_string(clsid)
+        )
+    };
     let mut classes = String::new();
-    for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
-        classes.push_str(&format!(
-            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
-            guid_string(shell_clsid(kind))
-        ));
-    }
-    for kind in COMPRESS_KINDS {
-        classes.push_str(&format!(
-            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
-            guid_string(shell_compress_clsid(kind))
-        ));
-    }
     let mut types = String::new();
-    for (ext, kind) in all_exts() {
-        let squeeze = if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
-            format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
-        } else {
-            String::new()
-        };
-        types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
-            guid_string(shell_clsid(Some(kind)))
-        ));
-    }
-    types.push_str(&format!(
-        "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
-        guid_string(shell_clsid(None))
-    ));
+    let (name, app_id, description) = match menu {
+        Menu::Convert => {
+            for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
+                classes.push_str(&class(shell_clsid(kind)));
+            }
+            for (ext, kind) in all_exts() {
+                types.push_str(&format!(
+                    "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+                    guid_string(shell_clsid(Some(kind)))
+                ));
+            }
+            types.push_str(&format!(
+                "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
+                guid_string(shell_clsid(None))
+            ));
+            ("RightClick Convert", "RightClickConvert", "Convert files")
+        }
+        Menu::Compress => {
+            for kind in COMPRESS_KINDS {
+                classes.push_str(&class(shell_compress_clsid(kind)));
+            }
+            for (ext, kind) in all_exts() {
+                if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
+                    types.push_str(&format!(
+                        "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+                        guid_string(shell_compress_clsid(kind))
+                    ));
+                }
+            }
+            ("RightClick Compress", "RightClickCompress", "Compress files")
+        }
+    };
+    let package = menu.package();
     let version = format!("{}.0", env!("CARGO_PKG_VERSION"));
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
@@ -288,9 +329,9 @@ fn manifest() -> String {
   xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
-  <Identity Name="{SHELL_PACKAGE}" Publisher="CN=RightClick Convert" Version="{version}" ProcessorArchitecture="x64"/>
+  <Identity Name="{package}" Publisher="CN=RightClick Convert" Version="{version}" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>RightClick Convert</DisplayName>
+    <DisplayName>{name}</DisplayName>
     <PublisherDisplayName>RightClick Convert</PublisherDisplayName>
     <Logo>menu-150.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
@@ -306,8 +347,8 @@ fn manifest() -> String {
     <rescap:Capability Name="unvirtualizedResources"/>
   </Capabilities>
   <Applications>
-    <Application Id="RightClickConvert" Executable="rightclick-convert.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-      <uap:VisualElements DisplayName="RightClick Convert" Description="Convert and compress files" BackgroundColor="transparent"
+    <Application Id="{app_id}" Executable="rightclick-convert.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements DisplayName="{name}" Description="{description}" BackgroundColor="transparent"
         Square150x150Logo="menu-150.png" Square44x44Logo="menu-44.png" AppListEntry="none"/>
       <Extensions>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
@@ -316,7 +357,7 @@ fn manifest() -> String {
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="RightClick Convert right-click menu">
+            <com:SurrogateServer DisplayName="{name} right-click menu">
 {classes}            </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -343,47 +384,61 @@ fn powershell(script: &str) -> (bool, String) {
     }
 }
 
-fn log(text: &str) {
+fn log(package: &str, text: &str) {
     if let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RightClick Convert")) {
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("menu-install.log"), text);
+        let _ = std::fs::write(dir.join(format!("menu-install-{package}.log")), text);
     }
 }
 
 fn register_package() -> bool {
-    let dir = install_dir();
-    let files: [(&str, &[u8]); 2] = [
-        ("menu-44.png", include_bytes!("../icons/icon-44.png")),
-        ("menu-150.png", include_bytes!("../icons/icon-150.png")),
-    ];
+    register(&Menu::Convert) && register(&Menu::Compress)
+}
+
+fn register(menu: &Menu) -> bool {
+    let dir = menu.dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let files: [(&str, &[u8]); 2] = match menu {
+        Menu::Convert => [
+            ("menu-44.png", include_bytes!("../icons/icon-44.png")),
+            ("menu-150.png", include_bytes!("../icons/icon-150.png")),
+        ],
+        Menu::Compress => [
+            ("menu-44.png", include_bytes!("../icons/compress-44.png")),
+            ("menu-150.png", include_bytes!("../icons/compress-150.png")),
+        ],
+    };
     for (name, bytes) in files {
         if std::fs::write(dir.join(name), bytes).is_err() {
             return false;
         }
     }
     let manifest_path = dir.join("AppxManifest.xml");
-    if std::fs::write(&manifest_path, manifest()).is_err() {
+    if std::fs::write(&manifest_path, manifest(menu)).is_err() {
         return false;
     }
     let quote = |p: &Path| p.to_string_lossy().replace('\'', "''");
+    let package = menu.package();
     let script = format!(
         "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; \
-         Get-AppxPackage -Name '{SHELL_PACKAGE}' | Remove-AppxPackage; \
+         Get-AppxPackage -Name '{package}' | Remove-AppxPackage; \
          Add-AppxPackage -Register '{}' -ExternalLocation '{}'",
         quote(&manifest_path),
-        quote(&dir)
+        quote(&install_dir())
     );
     let (ok, output) = powershell(&script);
-    log(&format!("register ok={ok}\n{output}"));
-    ok && package_registered()
+    log(package, &format!("register ok={ok}\n{output}"));
+    ok && is_registered(package)
 }
 
 fn unregister_package() {
-    if package_registered() {
-        let (ok, output) = powershell(&format!(
-            "$ProgressPreference='SilentlyContinue'; Get-AppxPackage -Name '{SHELL_PACKAGE}' | Remove-AppxPackage"
-        ));
-        log(&format!("unregister ok={ok}\n{output}"));
+    for package in [SHELL_PACKAGE, COMPRESS_PACKAGE] {
+        if is_registered(package) {
+            let (ok, output) = powershell(&format!(
+                "$ProgressPreference='SilentlyContinue'; Get-AppxPackage -Name '{package}' | Remove-AppxPackage"
+            ));
+            log(package, &format!("unregister ok={ok}\n{output}"));
+        }
     }
 }
 

@@ -224,6 +224,10 @@ pub fn kind_label(kind: Kind, n: usize) -> String {
 
 /// Package name of the Windows 11 right-click menu extension.
 pub const SHELL_PACKAGE: &str = "RightClickConvert.Menu";
+/// A second package holds just "Compress": Windows 11 groups every command of
+/// one package under the package name, so each command gets a package of its
+/// own to sit at the top level of the menu.
+pub const COMPRESS_PACKAGE: &str = "RightClickConvert.Compress";
 
 pub const KINDS: [Kind; 7] = [
     Kind::Image,
