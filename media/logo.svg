@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- RightClick Convert: a mouse with its right button pressed, and the click rippling out. -->
+  <defs>
+    <linearGradient id="bg" x1="0.12" y1="0.04" x2="0.88" y2="0.98">
+      <stop offset="0" stop-color="#ff9a5c"/>
+      <stop offset="0.55" stop-color="#f26a2a"/>
+      <stop offset="1" stop-color="#d9481a"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.5" cy="0.02" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b8380e"/>
+      <stop offset="1" stop-color="#d24e1a"/>
+    </linearGradient>
+    <clipPath id="body"><rect x="318" y="262" width="344" height="556" rx="172"/></clipPath>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#7a2606" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+  <g id="tile">
+    <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#bg)"/>
+    <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#shine)"/>
+  </g>
+  <g id="ripples" fill="none" stroke="#ffffff" stroke-linecap="round">
+    <path id="ripple1" d="M 616 236 A 128 128 0 0 1 742 330" stroke-width="40"/>
+    <path id="ripple2" d="M 640 140 A 228 228 0 0 1 840 318" stroke-width="40" stroke-opacity="0.62"/>
+  </g>
+  <g id="mouse" filter="url(#lift)">
+    <rect x="318" y="262" width="344" height="556" rx="172" fill="#ffffff"/>
+    <g clip-path="url(#body)">
+      <rect id="rightButton" x="490" y="262" width="172" height="222" fill="url(#btn)"/>
+    </g>
+    <path d="M 490 262 V 484 M 318 484 H 662" stroke="#e7d9cf" stroke-width="14"/>
+  </g>
+</svg>
