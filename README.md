@@ -1,8 +1,9 @@
 # Morph
 
 A free, local file converter for Windows. Right-click files in File Explorer and
-choose **Convert with Morph**, or open the app and drop files in. Nothing is
-uploaded; everything runs on this PC.
+choose **Convert with Morph** or **Compress with Morph**, or open the app and drop
+files in. Nothing is uploaded; everything runs on this PC. Nothing runs at
+start-up or in the background.
 
 ## What it converts
 
@@ -16,7 +17,8 @@ uploaded; everything runs on this PC.
 | Excel (XLSX, XLS, CSV) | PDF, Excel, CSV |
 | PowerPoint (PPTX, PPT) | PDF, PNG, JPG |
 
-Plus: compression (Off, Light, Balanced, Max) on its own or while converting,
+Plus: compression (Off, Light, Balanced, Max, or **to a size**: fit a whole
+selection under, say, 10 MB) on its own or while converting,
 resize, combine images into one PDF, merge PDFs, join audio files, even out
 loudness. Office conversions use the copy of Microsoft Office on the PC.
 
@@ -39,10 +41,21 @@ is reported.
 
 ```powershell
 cargo build --release
-python scripts\make_testdata.py          # once, builds sample files
-python scripts\run_tests.py              # 279 end-to-end conversions
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+python scripts\make_testdata.py                                   # once, builds sample files
+python scripts\run_tests.py                                       # end-to-end conversions
+powershell -ExecutionPolicy Bypass -File scripts\make_installer.ps1   # dist\Morph-Setup.exe
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1          # build + install here
 ```
 
-Installs per user to `%LOCALAPPDATA%\Programs\Morph` with Desktop and Start menu
-shortcuts. Remove it from Settings > Apps, or run `uninstall.ps1` from that folder.
+`dist\Morph-Setup.exe` is the one file to give people. It installs per user to
+`%LOCALAPPDATA%\Programs\Morph` (no administrator rights) and opens a welcome
+screen with three choices: right-click menu, desktop shortcut, and how converted
+files are named. Remove it from Settings > Apps.
+
+- `crates/setup` – the installer itself (carries the app as a zip).
+- `site` – the landing page (static, GitHub Pages).
+
+## Licence
+
+GPL v3 (see `LICENSE`), because Morph bundles a GPL build of FFmpeg and links
+imagequant. Third-party notices are in `licenses/`.

@@ -1,0 +1,33 @@
+Morph includes and builds on the work of others. Thank you.
+
+Morph itself is free software under the GNU General Public License, version 3
+(see LICENSE). Source code: https://github.com/otterholte/morph
+
+Bundled programs and libraries
+------------------------------
+FFmpeg (ffmpeg.exe)            GPL v3 or later. "Essentials" build by Gyan Doshi.
+                               Source: https://ffmpeg.org and
+                               https://github.com/GyanD/codexffmpeg
+                               Includes x264, x265, libvpx, libaom, libwebp,
+                               LAME, Opus and Vorbis, each under its own licence.
+PDFium (pdfium.dll)            BSD 3-Clause / Apache 2.0. https://pdfium.googlesource.com/pdfium
+
+Rust libraries compiled into Morph
+----------------------------------
+Tauri, wry, tao                MIT or Apache 2.0
+image, png, tiff, gif          MIT or Apache 2.0
+zune-jpeg, jpeg-encoder        MIT, Apache 2.0 or Zlib
+libwebp (via the webp crate)   BSD 3-Clause
+rav1e, ravif                   BSD 2-Clause / BSD 3-Clause
+imagequant                     GPL v3 or later
+oxipng                         MIT
+fast_image_resize              MIT or Apache 2.0
+resvg, tiny-skia               Apache 2.0, MIT or MPL 2.0
+pdfium-render                  MIT or Apache 2.0
+lopdf                          MIT
+rayon, serde, anyhow, zip      MIT or Apache 2.0
+windows, windows-sys           MIT or Apache 2.0
+
+The full text of each licence is available from the project pages above.
+Office documents are converted by the copy of Microsoft Office already on
+your PC; Morph does not include any part of Office.

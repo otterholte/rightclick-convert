@@ -63,6 +63,36 @@ pub struct Options {
     pub normalize: bool,
     /// Use the graphics card for video when it has a hardware encoder.
     pub gpu: bool,
+    /// How a result is named when a file of the same name is already there.
+    pub naming: Naming,
+    /// Make everything fit: the results together must not exceed this many
+    /// bytes. Morph picks the best quality that fits.
+    pub target_bytes: Option<u64>,
+}
+
+/// Windows hides file extensions by default, so `photo.jfif` and `photo.jpg`
+/// look the same side by side. This decides how the new one is told apart.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Naming {
+    /// `photo (JPG).jpg`
+    #[default]
+    Paren,
+    /// `photo-jpg.jpg`, the same shape as `photo-compressed.jpg`
+    Dash,
+    /// `photo.jpg`, or `photo (2).jpg` when that name is taken
+    Plain,
+}
+
+impl Naming {
+    pub fn parse(s: &str) -> Option<Naming> {
+        Some(match s.to_ascii_lowercase().as_str() {
+            "paren" => Naming::Paren,
+            "dash" => Naming::Dash,
+            "plain" => Naming::Plain,
+            _ => return None,
+        })
+    }
 }
 
 impl Default for Options {
@@ -75,6 +105,8 @@ impl Default for Options {
             merge: false,
             normalize: false,
             gpu: true,
+            naming: Naming::Paren,
+            target_bytes: None,
         }
     }
 }

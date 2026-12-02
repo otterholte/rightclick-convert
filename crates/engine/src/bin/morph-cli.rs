@@ -19,6 +19,8 @@ fn main() {
             "--max" => opts.max_dim = args.next().and_then(|s| s.parse().ok()),
             "--out" => opts.out_dir = args.next().map(PathBuf::from),
             "--merge" => opts.merge = true,
+            "--naming" => opts.naming = morph_engine::Naming::parse(&args.next().unwrap_or_default()).unwrap_or_default(),
+            "--fit-mb" => opts.target_bytes = args.next().and_then(|s| s.parse::<f64>().ok()).map(|mb| (mb * 1_048_576.0) as u64),
             "--normalize" => opts.normalize = true,
             "--no-gpu" => opts.gpu = false,
             "--quiet" => quiet = true,

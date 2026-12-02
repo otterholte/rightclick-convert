@@ -3,10 +3,11 @@
 mod gather;
 mod integration;
 mod settings;
+mod setup;
 
 use morph_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
 use morph_engine::run::{run, Event, Summary};
-use morph_engine::{Level, Options};
+use morph_engine::{Level, Naming, Options};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,15 +21,22 @@ enum Mode {
     App { files: Vec<PathBuf> },
     /// A right-click action: convert straight away and show a small toast.
     Quick { action: String, files: Vec<PathBuf>, gathered: bool },
-    /// "More options…" from the right-click menu.
-    Open { files: Vec<PathBuf>, gathered: bool },
+    /// "More options…" from the right-click menu. `target_size` opens it
+    /// ready to fit the files under a size.
+    Open { files: Vec<PathBuf>, gathered: bool, target_size: bool },
     InstallMenu,
     RemoveMenu,
+    /// Run by the installer after copying files. `quiet` skips opening the app.
+    Setup { quiet: bool },
+    Uninstall,
 }
 
+/// A list of files handed over on disk (a right-click selection can be far
+/// too long for a command line). It is not deleted here: when Morph is
+/// already open, this copy only passes the list on, and the open window
+/// still has to read it. `sweep_old_lists` tidies up later.
 fn read_list(path: &str) -> Vec<PathBuf> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
-    let _ = std::fs::remove_file(path);
     text.lines()
         .map(|l| l.trim().trim_start_matches('\u{feff}'))
         .filter(|l| !l.is_empty())
@@ -41,11 +49,19 @@ fn parse_args(args: &[String]) -> Mode {
     let mut quick: Option<String> = None;
     let mut open = false;
     let mut gathered = false;
+    let mut target_size = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--install-menu" => return Mode::InstallMenu,
             "--remove-menu" => return Mode::RemoveMenu,
+            "--setup" => return Mode::Setup { quiet: false },
+            "--setup-quiet" => return Mode::Setup { quiet: true },
+            "--uninstall" => return Mode::Uninstall,
+            "--target-size" => {
+                target_size = true;
+                open = true;
+            }
             "--quick" => quick = it.next().cloned(),
             "--open" => open = true,
             "--list" => {
@@ -60,8 +76,27 @@ fn parse_args(args: &[String]) -> Mode {
     }
     match quick {
         Some(action) if !files.is_empty() => Mode::Quick { action, files, gathered },
-        _ if open => Mode::Open { files, gathered },
+        _ if open => Mode::Open { files, gathered, target_size },
         _ => Mode::App { files },
+    }
+}
+
+/// Remove hand-over lists that have long since been read.
+fn sweep_old_lists() {
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let ours = (name.starts_with("morph-menu-") || name.starts_with("morph-list-")) && name.ends_with(".txt");
+        let old = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .map(|age| age.as_secs() > 600)
+            .unwrap_or(false);
+        if ours && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -155,6 +190,7 @@ fn catalog() -> serde_json::Value {
 struct AppState {
     cancel: Arc<AtomicBool>,
     initial: Mutex<Vec<PathBuf>>,
+    target_size: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -164,7 +200,8 @@ struct JobEvent<'a> {
 }
 
 #[tauri::command]
-fn convert(app: AppHandle, state: tauri::State<AppState>, job: String, paths: Vec<String>, options: Options) {
+fn convert(app: AppHandle, state: tauri::State<AppState>, job: String, paths: Vec<String>, mut options: Options) {
+    options.naming = settings::load().naming;
     let cancel = state.cancel.clone();
     cancel.store(false, Ordering::Relaxed);
     std::thread::spawn(move || {
@@ -194,11 +231,12 @@ fn cancel(state: tauri::State<AppState>) {
 }
 
 #[tauri::command]
-fn initial_files(state: tauri::State<AppState>) -> Vec<String> {
-    std::mem::take(&mut *state.initial.lock().unwrap())
+fn initial_files(state: tauri::State<AppState>) -> serde_json::Value {
+    let files: Vec<String> = std::mem::take(&mut *state.initial.lock().unwrap())
         .into_iter()
         .map(|p| p.to_string_lossy().to_string())
-        .collect()
+        .collect();
+    serde_json::json!({ "paths": files, "targetSize": state.target_size.swap(false, Ordering::Relaxed) })
 }
 
 #[tauri::command]
@@ -237,6 +275,9 @@ fn get_settings() -> serde_json::Value {
         "gpu": s.gpu,
         "gpuAvailable": morph_engine::media::nvenc_available(),
         "menu": integration::is_installed(),
+        "naming": s.naming,
+        "onboarded": s.onboarded,
+        "desktopShortcut": setup::desktop_shortcut_exists(),
         "version": env!("CARGO_PKG_VERSION"),
     })
 }
@@ -250,11 +291,39 @@ fn set_settings(patch: serde_json::Value) {
     if let Some(v) = patch.get("gpu").and_then(|v| v.as_bool()) {
         s.gpu = v;
     }
+    if let Some(v) = patch.get("naming").and_then(|v| v.as_str()).and_then(Naming::parse) {
+        s.naming = v;
+    }
+    if let Some(v) = patch.get("onboarded").and_then(|v| v.as_bool()) {
+        s.onboarded = v;
+    }
     settings::save(&s);
+}
+
+/// The answers from the welcome screen, applied in one go.
+#[tauri::command(async)]
+fn finish_onboarding(menu: bool, desktop: bool, naming: String) -> bool {
+    let mut s = settings::load();
+    s.naming = Naming::parse(&naming).unwrap_or_default();
+    s.onboarded = true;
+    s.menu = menu;
+    settings::save(&s);
+    setup::set_desktop_shortcut(desktop);
+    let _ = if menu { integration::install() } else { integration::remove() };
+    integration::is_installed()
+}
+
+#[tauri::command(async)]
+fn set_desktop_shortcut(on: bool) -> bool {
+    setup::set_desktop_shortcut(on);
+    setup::desktop_shortcut_exists()
 }
 
 #[tauri::command]
 fn set_menu(on: bool) -> bool {
+    let mut s = settings::load();
+    s.menu = on;
+    settings::save(&s);
     let _ = if on { integration::install() } else { integration::remove() };
     integration::is_installed()
 }
@@ -283,7 +352,7 @@ struct QuickState {
 
 fn quick_options(action: &str, files: &[PathBuf]) -> (Options, QuickInfo) {
     let s = settings::load();
-    let mut opts = Options { gpu: s.gpu, ..Default::default() };
+    let mut opts = Options { gpu: s.gpu, naming: s.naming, ..Default::default() };
     let first_kind = files.first().and_then(|f| kind_of(f));
     let names = files
         .iter()
@@ -291,8 +360,12 @@ fn quick_options(action: &str, files: &[PathBuf]) -> (Options, QuickInfo) {
         .collect();
     let mut info = QuickInfo { verb: "convert".into(), target: None, total: files.len(), names };
     match action {
-        "compress" => {
-            opts.compress = Level::Balanced;
+        "compress" | "compress-light" | "compress-max" => {
+            opts.compress = match action {
+                "compress-light" => Level::Light,
+                "compress-max" => Level::Max,
+                _ => Level::Balanced,
+            };
             info.verb = "compress".into();
         }
         "combine" => {
@@ -433,15 +506,17 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
     });
 }
 
-fn run_app(files: Vec<PathBuf>) {
+fn run_app(files: Vec<PathBuf>, target_size: bool) {
     let state = AppState::default();
     *state.initial.lock().unwrap() = files;
+    state.target_size.store(target_size, Ordering::Relaxed);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // A second launch hands its files to the window that is already open.
-            let files = match parse_args(&argv[1..]) {
-                Mode::App { files } | Mode::Open { files, .. } => files,
-                _ => vec![],
+            let (files, target_size) = match parse_args(&argv[1..]) {
+                Mode::App { files } => (files, false),
+                Mode::Open { files, target_size, .. } => (files, target_size),
+                _ => (vec![], false),
             };
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -450,13 +525,14 @@ fn run_app(files: Vec<PathBuf>) {
             }
             if !files.is_empty() {
                 let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
-                let _ = app.emit("files-added", list);
+                let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size }));
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
-            inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu
+            inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu,
+            finish_onboarding, set_desktop_shortcut
         ])
         .setup(|app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -476,6 +552,7 @@ fn run_app(files: Vec<PathBuf>) {
             // Warm the graphics-card check so Settings opens instantly.
             std::thread::spawn(|| {
                 morph_engine::media::nvenc_available();
+                sweep_old_lists();
             });
             Ok(())
         })
@@ -511,13 +588,20 @@ fn main() {
             };
             run_quick(action, files);
         }
-        Mode::Open { files, gathered } => {
+        Mode::Open { files, gathered, target_size } => {
             if gathered || files.len() != 1 {
-                run_app(files);
-            } else if let Some(all) = gather::gather("open", &files[0]) {
-                run_app(all);
+                run_app(files, target_size);
+            } else if let Some(all) = gather::gather(if target_size { "open-size" } else { "open" }, &files[0]) {
+                run_app(all, target_size);
             }
         }
-        Mode::App { files } => run_app(files),
+        Mode::App { files } => run_app(files, false),
+        Mode::Setup { quiet } => {
+            setup::install();
+            if !quiet {
+                run_app(vec![], false);
+            }
+        }
+        Mode::Uninstall => setup::uninstall(),
     }
 }

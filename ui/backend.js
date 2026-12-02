@@ -31,6 +31,8 @@
       settings: () => invoke("get_settings"),
       setSettings: (patch) => invoke("set_settings", { patch }),
       setMenu: (on) => invoke("set_menu", { on }),
+      finishOnboarding: (answers) => invoke("finish_onboarding", answers),
+      setDesktopShortcut: (on) => invoke("set_desktop_shortcut", { on }),
       win: { minimize: () => win.minimize(), toggleMaximize: () => win.toggleMaximize(), close: () => win.close(), show: () => win.show().then(() => win.setFocus()) },
       // toast window
       quickState: () => invoke("quick_state"),
@@ -96,20 +98,22 @@
         setTimeout(step, 80);
       });
       for (let i = 0; i < paths.length; i += 3) await Promise.all([i, i + 1, i + 2].filter((x) => x < paths.length).map(run));
-      emit({ type: "finished", done, skipped: 0, failed, cancelled, inBytes: inB, outBytes: outB, ms: 2000, outputs: ["C:\\out"], firstError: null });
+      emit({ type: "finished", done, skipped: 0, failed, cancelled, inBytes: inB, outBytes: outB, ms: 2000, outputs: ["C:\\out"], firstError: null, targetBytes: options.targetBytes || null, finalBytes: options.targetBytes ? options.targetBytes * 0.94 : 0 });
     },
     cancel: async () => { cancelled = true; },
     onJobEvent: (cb) => listeners.job.push(cb),
     onFiles: (cb) => listeners.files.push(cb),
     onDrag: () => {},
-    initialFiles: async () => (sample[demo.split(",")[0]] || []).map((x) => x[0]),
+    initialFiles: async () => ({ paths: (sample[demo.split(",")[0]] || []).map((x) => x[0]), targetSize: demo.includes("size") }),
     pickFiles: async () => sample.photos.map((x) => x[0]),
     pickFolder: async () => "C:\\Users\\you\\Desktop\\Converted",
     reveal: async () => {},
     thumb: async () => null,
-    settings: async () => ({ quickCompress: "off", gpu: true, gpuAvailable: true, menu: true, version: "1.0.0" }),
+    settings: async () => ({ quickCompress: "off", gpu: true, gpuAvailable: true, menu: true, version: "1.0.0", naming: "paren", onboarded: !demo.includes("welcome"), desktopShortcut: true }),
     setSettings: async () => {},
     setMenu: async (on) => on,
+    finishOnboarding: async () => true,
+    setDesktopShortcut: async (on) => on,
     win: { minimize() {}, toggleMaximize() {}, close() {}, show() {} },
     quickState: async () => window.__mockQuick || null,
     onQuickEvent: (cb) => listeners.quick.push(cb),

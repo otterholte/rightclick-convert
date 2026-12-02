@@ -258,3 +258,24 @@ pub fn guid_string(v: u128) -> String {
     let h = format!("{v:032X}");
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
+
+/// Kinds of file that get a "Compress with Morph" entry.
+pub const COMPRESS_KINDS: [Kind; 4] = [Kind::Image, Kind::Video, Kind::Audio, Kind::Pdf];
+
+pub fn shell_compress_clsid(kind: Kind) -> u128 {
+    0x6D0A7F51_3C2E_4B8A_9E41_5A1B6F2C7D10 + KINDS.iter().position(|x| *x == kind).unwrap_or(0) as u128
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ShellClass {
+    /// "Convert with Morph"; `None` is the entry for folders.
+    Convert(Option<Kind>),
+    Compress(Kind),
+}
+
+pub fn shell_class(clsid: u128) -> Option<ShellClass> {
+    if let Some(kind) = shell_kind_of_clsid(clsid) {
+        return Some(ShellClass::Convert(kind));
+    }
+    COMPRESS_KINDS.iter().find(|k| shell_compress_clsid(**k) == clsid).map(|k| ShellClass::Compress(*k))
+}

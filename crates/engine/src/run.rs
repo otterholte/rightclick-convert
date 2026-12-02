@@ -45,6 +45,10 @@ pub struct Summary {
     pub ms: u64,
     pub outputs: Vec<PathBuf>,
     pub first_error: Option<String>,
+    /// Set when the job was "fit everything in this many bytes".
+    pub target_bytes: Option<u64>,
+    /// What the whole set weighs afterwards: results plus anything left as it was.
+    pub final_bytes: u64,
 }
 
 struct Tracker<'a> {
@@ -147,6 +151,9 @@ fn is_permanent(message: &str) -> bool {
         "is not installed",
         "does not know",
         "cannot convert .",
+        "too long to fit",
+        "cannot be made that small",
+        "alone are larger",
     ]
     .iter()
     .any(|s| m.contains(s))
@@ -278,7 +285,10 @@ pub fn run(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, emit: &(dyn 
         let _ = std::fs::create_dir_all(dir);
     }
 
-    if opts.merge && inputs.len() > 1 {
+    crate::util::set_naming(opts.naming);
+    if let Some(total) = opts.target_bytes {
+        run_to_size(inputs, opts, total, cancel, &tracker);
+    } else if opts.merge && inputs.len() > 1 {
         run_merge(inputs, opts, cancel, &tracker);
     } else {
         run_each(inputs, opts, cancel, &tracker);
@@ -481,4 +491,112 @@ fn run_office(app: office::App, batch: Vec<&Planned>, opts: &Options, cancel: &A
 
 fn clone_item(i: &office::Item) -> office::Item {
     office::Item { index: i.index, input: i.input.clone(), output: i.output.clone(), format: i.format.clone() }
+}
+
+/// "Make all of this fit in N bytes." Every file that can shrink gets a share
+/// of the budget in proportion to its size, and is compressed to the best
+/// quality that fits its share.
+fn run_to_size(inputs: &[PathBuf], opts: &Options, total: u64, cancel: &AtomicBool, tracker: &Tracker) {
+    let began = Instant::now();
+    let all_bytes: u64 = inputs.iter().map(|p| file_size(p)).sum();
+    let mut shrinkable: Vec<(usize, &PathBuf, Kind, u64)> = Vec::new();
+    let mut fixed: u64 = 0;
+    let skip = |index: usize, path: &Path, why: &str| {
+        tracker.done(index, path, Converted { output: None, note: Some(why.to_string()) }, began);
+    };
+    for (index, path) in inputs.iter().enumerate() {
+        let ext = ext_of(path);
+        match kind_of(path) {
+            Some(kind @ (Kind::Image | Kind::Video | Kind::Audio | Kind::Pdf)) if !matches!(ext.as_str(), "gif" | "svg" | "ico") => {
+                shrinkable.push((index, path, kind, file_size(path)));
+            }
+            Some(_) => {
+                fixed += file_size(path);
+                skip(index, path, "Can't be made smaller");
+            }
+            None => tracker.failed(index, format!("Morph cannot convert .{ext} files yet")),
+        }
+    }
+    // Small files are not worth degrading: squeezing a 10 KB logo saves
+    // nothing. Leave the smallest ones alone (up to a quarter of the budget)
+    // and take the savings from the big files instead.
+    let total_shrinkable: u64 = shrinkable.iter().map(|s| s.3).sum();
+    if total_shrinkable + fixed > total {
+        let small = total / 30;
+        let mut spared: u64 = 0;
+        let mut order: Vec<usize> = (0..shrinkable.len()).collect();
+        order.sort_by_key(|i| shrinkable[*i].3);
+        let mut spare: Vec<usize> = Vec::new();
+        for i in order {
+            let size = shrinkable[i].3;
+            if size <= small && spared + size <= total / 4 && spare.len() + 1 < shrinkable.len() {
+                spared += size;
+                spare.push(i);
+            }
+        }
+        spare.sort_unstable_by(|a, b| b.cmp(a));
+        for i in spare {
+            let (index, path, _, size) = shrinkable.remove(i);
+            fixed += size;
+            skip(index, path, "Small enough already");
+        }
+    }
+    let in_sum: u64 = shrinkable.iter().map(|s| s.3).sum();
+    let finish = |tracker: &Tracker| {
+        let mut s = tracker.summary.lock().unwrap();
+        s.target_bytes = Some(total);
+        s.final_bytes = s.out_bytes + all_bytes.saturating_sub(s.in_bytes);
+    };
+    if in_sum + fixed <= total {
+        for (index, path, _, _) in &shrinkable {
+            skip(*index, path, "Already under the limit");
+        }
+        return finish(tracker);
+    }
+    if fixed >= total || in_sum == 0 {
+        for (index, _, _, _) in &shrinkable {
+            tracker.failed(*index, "The files that cannot shrink alone are larger than the limit".into());
+        }
+        return finish(tracker);
+    }
+    let ratio = (total - fixed) as f64 / in_sum as f64;
+
+    let run_item = |item: &(usize, &PathBuf, Kind, u64)| {
+        let (index, path, kind, size) = *item;
+        if cancel.load(Ordering::Relaxed) {
+            tracker.failed(index, "Cancelled".into());
+            return;
+        }
+        let started = Instant::now();
+        tracker.start(index);
+        let budget = (size as f64 * ratio * 0.985) as u64;
+        let progress = |f: f32| tracker.progress(index, f);
+        let res = with_retries(cancel, || {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match kind {
+                Kind::Image => {
+                    let ext = ext_of(path);
+                    let asked = canonical(&opts.to.to_ascii_lowercase()).to_string();
+                    let target = match asked.as_str() {
+                        "jpg" | "png" | "webp" | "avif" => asked.as_str(),
+                        _ => match compress_target(&ext) {
+                            Some(t @ ("jpg" | "png" | "webp" | "avif")) => t,
+                            _ => "jpg",
+                        },
+                    };
+                    image_conv::fit_bytes(path, target, budget, opts)
+                }
+                Kind::Pdf => pdf::fit_bytes(path, budget, opts, cancel, &progress),
+                _ => media::fit_bytes(path, budget, opts, cancel, &progress),
+            }))
+            .unwrap_or_else(|_| Err(anyhow!("This file could not be compressed")))
+        });
+        match res {
+            Ok(c) => tracker.done(index, path, c, started),
+            Err(e) => tracker.failed(index, e.to_string()),
+        }
+    };
+    let (quick, heavy): (Vec<_>, Vec<_>) = shrinkable.iter().partition(|s| matches!(s.2, Kind::Image | Kind::Audio));
+    quick.par_iter().for_each(|s| run_item(s));
+    heavy.iter().for_each(|s| run_item(s));
+    finish(tracker);
 }

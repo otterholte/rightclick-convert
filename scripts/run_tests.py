@@ -17,7 +17,7 @@ FF = ROOT / "vendor" / "ffmpeg.exe"
 SAMPLES = {
     "jpg": "photo.jpg", "jpeg": "sideways.jpeg", "jfif": "download.jfif", "png": "logo.png", "webp": "picture.webp",
     "avif": "modern.avif", "gif": "animation.gif", "bmp": "bitmap.bmp", "tiff": "scan.tiff", "ico": "icon.ico",
-    "tga": "targa.tga", "svg": "vector.svg",
+    "tga": "targa.tga", "svg": "vector.svg", "heic": "phone.heic",
     "mp4": "clip.mp4", "mov": "phone.mov", "mkv": "movie.mkv", "webm": "web.webm", "avi": "old.avi",
     "mp3": "song.mp3", "wav": "song.wav", "flac": "song.flac", "m4a": "song.m4a", "ogg": "song.ogg", "opus": "voice.opus",
     "pdf": "text.pdf",
@@ -149,7 +149,7 @@ def main():
     for ext, sample in SAMPLES.items():
         entry = catalog[ext]
         g = GROUPS[entry["kind"]]
-        if not want(groups, g):
+        if not want(groups, g) or not (IN / sample).exists():
             continue
         for target in entry["targets"]:
             case(f"{ext}-to-{target}", g, ["--to", target, IN / sample], target)
@@ -340,8 +340,43 @@ def main():
         case("office-bulk-mixed", "office", ["--to", "pdf", IN / "report.docx", IN / "legacy.doc", IN / "budget.xlsx", IN / "deck.pptx"], "pdf",
              extra=lambda outs, fin: f"{fin['done']} files" if fin["done"] == 4 else (_ for _ in ()).throw(AssertionError(f"{fin['done']} of 4")))
 
-    # Report
-    width = max(len(r[1]) for r in results) if results else 10
+    if want(groups, "size"):
+        # "Fit everything under N MB": the whole set must come in under the limit.
+        def fits(limit_mb, done=None):
+            def f(outs, fin):
+                assert fin["targetBytes"] == int(limit_mb * 1048576), fin["targetBytes"]
+                assert fin["finalBytes"] <= fin["targetBytes"], f"{fin['finalBytes']} bytes is over the limit"
+                if done is not None:
+                    assert fin["done"] == done, f"{fin['done']} compressed, wanted {done}"
+                return f"{fin['finalBytes'] / 1048576:.2f} MB of {limit_mb}"
+            return f
+        bulk = sorted((IN / "bulk").glob("*.jfif"))
+        case("fit-24-photos-in-5mb", "size", ["--fit-mb", "5", *bulk], "jpg", extra=fits(5, 24))
+        case("fit-24-photos-in-1mb", "size", ["--fit-mb", "1", *bulk], "jpg", extra=fits(1, 24))
+        # A video, a photo, audio, a PDF and a small logo: the small files are left alone.
+        events, secs = run(["--fit-mb", "10", IN / "long1080.mp4", IN / "photo.jpg", IN / "song.wav", IN / "text.pdf", IN / "logo.png",
+                            "--out", OUT / "fit-mixed"])
+        fin = next(e for e in events if e["type"] == "finished")
+        spared = [e for e in events if e["type"] == "itemDone" and e.get("note") == "Small enough already"]
+        ok = fin["finalBytes"] <= 10 * 1048576 and fin["failed"] == 0 and len(spared) >= 1
+        results.append(("size", "fit-mixed-set-in-10mb", "ok" if ok else "FAIL",
+                        f"{fin['finalBytes'] / 1048576:.2f} MB, {fin['done']} compressed, {len(spared)} small files left alone", secs))
+        case("fit-already-under", "size", ["--fit-mb", "50", IN / "photo.jpg", IN / "song.mp3"], "jpg", expect_note="Already under the limit")
+        case("fit-impossible-video", "size", ["--fit-mb", "0.05", IN / "long1080.mp4"], "mp4", expect_fail="too long to fit")
+        if (IN / "phone.heic").exists():
+            case("fit-heic-becomes-jpg", "size", ["--fit-mb", "0.3", IN / "phone.heic"], "jpg", extra=fits(0.3, 1))
+        for style, want_name in (("paren", "holiday (PNG).png"), ("dash", "holiday-png.png"), ("plain", "holiday.png")):
+            d = OUT / f"naming-{style}"
+            if d.exists():
+                shutil.rmtree(d)
+            d.mkdir(parents=True)
+            shutil.copy(IN / "gray.jpg", d / "holiday.jfif")
+            t0 = time.time()
+            run(["--naming", style, "--to", "png", d / "holiday.jfif"])
+            names = sorted(p.name for p in d.iterdir())
+            results.append(("size", f"naming-{style}", "ok" if want_name in names else "FAIL", ", ".join(names), time.time() - t0))
+
+    # Report    width = max(len(r[1]) for r in results) if results else 10
     bad = [r for r in results if r[2] != "ok"]
     last = None
     for g, name, status, detail, secs in results:

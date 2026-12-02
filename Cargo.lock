@@ -2812,6 +2812,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "morph-setup"
+version = "1.0.0"
+dependencies = [
+ "tauri-winres",
+ "windows",
+ "zip",
+]
+
+[[package]]
 name = "morph-shell"
 version = "1.0.0"
 dependencies = [

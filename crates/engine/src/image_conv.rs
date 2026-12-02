@@ -95,7 +95,7 @@ impl Pixels {
         self.resize_exact(nw, nh)
     }
 
-    pub fn resize_exact(self, nw: u32, nh: u32) -> Result<Pixels> {
+    pub fn resize_exact(&self, nw: u32, nh: u32) -> Result<Pixels> {
         use fast_image_resize as fr;
         let pt = if self.alpha { fr::PixelType::U8x4 } else { fr::PixelType::U8x3 };
         let src = fr::images::ImageRef::new(self.w, self.h, &self.data, pt)
@@ -342,7 +342,7 @@ pub fn encode_avif(px: &Pixels, quality: f32, level: Level) -> Result<Vec<u8>> {
     // times faster). Transparent ones use the pure-Rust encoder, which
     // handles alpha properly.
     if !px.alpha {
-        if let Ok(v) = encode_avif_libaom(px, level) {
+        if let Ok(v) = encode_avif_libaom(px, level.pick(18, 24, 30, 38), matches!(level, Level::Off | Level::Light)) {
             return Ok(v);
         }
     }
@@ -360,20 +360,20 @@ pub fn encode_avif(px: &Pixels, quality: f32, level: Level) -> Result<Vec<u8>> {
     Ok(res.avif_file)
 }
 
-fn encode_avif_libaom(px: &Pixels, level: Level) -> Result<Vec<u8>> {
+fn encode_avif_libaom(px: &Pixels, crf: u32, full_chroma: bool) -> Result<Vec<u8>> {
     use std::io::Write;
     use std::process::Stdio;
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = std::env::temp_dir().join(format!("morph-{}-{n}.avif", std::process::id()));
     // Full colour detail when quality matters most, 4:2:0 when size does.
-    let fmt = level.pick("yuv444p", "yuv444p", "yuv420p", "yuv420p");
+    let fmt = if full_chroma { "yuv444p" } else { "yuv420p" };
     let vf = format!("scale=out_color_matrix=bt709:out_range=full,format={fmt}");
     let mut child = quiet_command(ffmpeg_path()?)
         .args(["-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s"])
         .arg(format!("{}x{}", px.w, px.h))
         .args(["-i", "pipe:0", "-vf", &vf, "-frames:v", "1", "-c:v", "libaom-av1", "-still-picture", "1"])
-        .args(["-usage", "allintra", "-cpu-used", "7", "-row-mt", "1", "-crf", level.pick("18", "24", "30", "38")])
+        .args(["-usage", "allintra", "-cpu-used", "7", "-row-mt", "1", "-crf", &crf.to_string()])
         .args(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-color_range", "pc"])
         .arg(&tmp)
         .stdin(Stdio::piped())
@@ -547,4 +547,132 @@ pub fn is_animated_gif(path: &Path) -> bool {
         return false;
     };
     dec.into_frames().take(2).filter(|f| f.is_ok()).count() > 1
+}
+
+// ------------------------------------------------------- fit under a size
+
+/// Encode at an explicit quality from 1 (smallest) to 100 (best).
+pub fn encode_at(px: &Pixels, target: &str, q: u8, icc: Option<&[u8]>) -> Result<Vec<u8>> {
+    match target {
+        "jpg" => encode_jpg(px, q.clamp(1, 100), icc, true),
+        "webp" => encode_webp(px, q as f32),
+        "avif" => {
+            if !px.alpha {
+                let crf = (63.0 - q as f32 * 0.55).round().clamp(8.0, 58.0) as u32;
+                if let Ok(v) = encode_avif_libaom(px, crf, q >= 80) {
+                    return Ok(v);
+                }
+            }
+            use rgb::FromSlice;
+            let enc = ravif::Encoder::new().with_quality(q as f32).with_alpha_quality((q as f32).max(60.0)).with_speed(8);
+            let res = if px.alpha {
+                enc.encode_rgba(ravif::Img::new(px.data.as_rgba(), px.w as usize, px.h as usize))
+            } else {
+                enc.encode_rgb(ravif::Img::new(px.data.as_rgb(), px.w as usize, px.h as usize))
+            }
+            .map_err(|e| anyhow!("AVIF encoding failed: {e}"))?;
+            Ok(res.avif_file)
+        }
+        other => bail!("{other} cannot be compressed to a size"),
+    }
+}
+
+enum Attempt {
+    Fits(Vec<u8>),
+    /// Even the smallest setting was this many bytes.
+    Smallest(usize),
+}
+
+/// The best quality whose file is no larger than `budget`.
+fn lossy_under(px: &Pixels, target: &str, budget: u64, icc: Option<&[u8]>) -> Result<Attempt> {
+    let (lo, hi) = (28u8, 92u8);
+    let top = encode_at(px, target, hi, icc)?;
+    if top.len() as u64 <= budget {
+        return Ok(Attempt::Fits(top));
+    }
+    let floor = encode_at(px, target, lo, icc)?;
+    if floor.len() as u64 > budget {
+        return Ok(Attempt::Smallest(floor.len()));
+    }
+    let (mut a, mut b, mut best) = (lo, hi, floor);
+    while b - a > 3 {
+        let mid = a + (b - a) / 2;
+        let data = encode_at(px, target, mid, icc)?;
+        if data.len() as u64 <= budget {
+            a = mid;
+            best = data;
+        } else {
+            b = mid;
+        }
+    }
+    Ok(Attempt::Fits(best))
+}
+
+fn png_under(px: &Pixels, budget: u64) -> Result<Attempt> {
+    let mut smallest = usize::MAX;
+    if let Ok(d) = png_lossless_small(px, 2) {
+        if d.len() as u64 <= budget {
+            return Ok(Attempt::Fits(d));
+        }
+        smallest = smallest.min(d.len());
+    }
+    for q in [92u8, 70, 45] {
+        if let Ok(d) = png_quantized(px, q) {
+            if d.len() as u64 <= budget {
+                return Ok(Attempt::Fits(d));
+            }
+            smallest = smallest.min(d.len());
+        }
+    }
+    if smallest == usize::MAX {
+        bail!("PNG encoding failed");
+    }
+    Ok(Attempt::Smallest(smallest))
+}
+
+/// Compress an image so the result is at most `budget` bytes, keeping as much
+/// quality as fits. Quality is lowered first; only if that is not enough is
+/// the picture made smaller in pixels.
+pub fn fit_bytes(input: &Path, target: &str, budget: u64, opts: &Options) -> Result<Converted> {
+    let src_ext = ext_of(input);
+    let bytes = std::fs::read(input).map_err(|e| crate::util::friendly_io(&e, input))?;
+    let loaded = load_bytes(&bytes, input, None)?;
+    let mut base = loaded.px;
+    if let Some(max) = opts.max_dim {
+        base = base.fit(max)?;
+    }
+    if let Some(limit) = format_max_dim(target) {
+        base = base.fit(limit)?;
+    }
+    let mut scale = 1.0f64;
+    let mut result: Option<Vec<u8>> = None;
+    for _ in 0..7 {
+        let scaled;
+        let px = if scale < 0.999 {
+            let w = ((base.w as f64 * scale).round() as u32).max(1);
+            let h = ((base.h as f64 * scale).round() as u32).max(1);
+            scaled = base.resize_exact(w, h)?;
+            &scaled
+        } else {
+            &base
+        };
+        let attempt = if target == "png" { png_under(px, budget)? } else { lossy_under(px, target, budget, loaded.icc.as_deref())? };
+        match attempt {
+            Attempt::Fits(data) => {
+                result = Some(data);
+                break;
+            }
+            Attempt::Smallest(n) => {
+                scale *= ((budget as f64 / n as f64).sqrt() * 0.9).clamp(0.35, 0.92);
+                if (base.w.min(base.h) as f64) * scale < 24.0 {
+                    break;
+                }
+            }
+        }
+    }
+    let data = result.ok_or_else(|| anyhow!("This image cannot be made that small"))?;
+    let same = canonical(&src_ext) == target;
+    let out = crate::util::output_path(input, opts.out_dir.as_deref(), if same { "-compressed" } else { "" }, target);
+    write_atomic(&out, &data)?;
+    Ok(Converted { output: Some(out), note: None })
 }

@@ -418,7 +418,35 @@ fn shrink_picture(stream: &Stream, max_px: u32, quality: u8, allow_lossy_flate: 
 pub fn compress(input: &Path, opts: &Options, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Converted> {
     let level = if opts.compress == Level::Off { Level::Balanced } else { opts.compress };
     let original = std::fs::read(input).map_err(|e| crate::util::friendly_io(&e, input))?;
-    let mut doc = Document::load_mem(&original).map_err(|_| anyhow!("This PDF is damaged or not really a PDF"))?;
+    let bytes = rebuild(&original, level, cancel, progress)?;
+    if bytes.len() >= original.len() {
+        return Ok(Converted { output: None, note: Some("Already as small as it gets".into()) });
+    }
+    save_checked(input, &bytes, opts)
+}
+
+/// Compress a PDF so it is at most `budget` bytes, using the gentlest
+/// setting that gets there.
+pub fn fit_bytes(input: &Path, budget: u64, opts: &Options, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Converted> {
+    let original = std::fs::read(input).map_err(|e| crate::util::friendly_io(&e, input))?;
+    let mut smallest = original.len();
+    for (i, level) in [Level::Light, Level::Balanced, Level::Max].into_iter().enumerate() {
+        let part = |f: f32| progress((i as f32 + f) / 3.0);
+        let bytes = rebuild(&original, level, cancel, &part)?;
+        smallest = smallest.min(bytes.len());
+        if bytes.len() as u64 <= budget {
+            return save_checked(input, &bytes, opts);
+        }
+    }
+    bail!(
+        "This PDF cannot be made that small (the smallest it gets is {})",
+        crate::util::human_size(smallest as u64)
+    )
+}
+
+/// A smaller copy of the PDF, as bytes.
+fn rebuild(original: &[u8], level: Level, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Vec<u8>> {
+    let mut doc = Document::load_mem(original).map_err(|_| anyhow!("This PDF is damaged or not really a PDF"))?;
     if doc.is_encrypted() {
         doc.decrypt("")
             .map_err(|_| anyhow!("This PDF is password-protected. Remove the password first."))?;
@@ -481,14 +509,14 @@ pub fn compress(input: &Path, opts: &Options, cancel: &AtomicBool, progress: &(d
     doc.save_with_options(&mut bytes, save_opts)
         .context("Could not rebuild the PDF")?;
     progress(0.92);
+    Ok(bytes)
+}
 
-    if bytes.len() >= original.len() {
-        return Ok(Converted { output: None, note: Some("Already as small as it gets".into()) });
-    }
-    // Never hand back a PDF we cannot open ourselves.
+/// Write a rebuilt PDF, but never hand back one we cannot open ourselves.
+fn save_checked(input: &Path, bytes: &[u8], opts: &Options) -> Result<Converted> {
     let out = output_path(input, opts.out_dir.as_deref(), "-compressed", "pdf");
     let tmp = temp_sibling(&out);
-    std::fs::write(&tmp, &bytes).map_err(|e| anyhow!("Could not write the result: {e}"))?;
+    std::fs::write(&tmp, bytes).map_err(|e| anyhow!("Could not write the result: {e}"))?;
     let check = (|| -> Result<bool> {
         let pdfium = pdfium()?;
         let before = open(&pdfium, input)?.pages().len();

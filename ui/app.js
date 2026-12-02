@@ -14,6 +14,8 @@ const COMPRESS_HINTS = {
   balanced: "Much smaller. Hard to tell apart.",
   max: "Smallest files. Some quality is lost.",
 };
+const SHRINKABLE = ["image", "video", "audio", "pdf"];
+const canShrink = (f) => SHRINKABLE.includes(f.kind) && !["gif", "svg", "ico"].includes(f.ext);
 const ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 6v8M12 18h.01"/></svg>',
@@ -25,7 +27,8 @@ const state = {
   catalog: {},
   files: [],
   targets: {},        // kind -> target id; "same" keeps the format, "merge" joins PDFs
-  compress: "off",
+  compress: "off",    // off | light | balanced | max | size
+  sizeMb: 10,         // for "size": everything together must fit in this
   resize: 0,
   mergeImages: true,
   joinAudio: false,
@@ -93,6 +96,7 @@ function maxDimFor(kind) {
 }
 /** What will happen to one file with the current choices. */
 function planFor(f, target) {
+  if (state.compress === "size") return canShrink(f) ? { label: "Compress", active: true } : { label: "Stays as it is", active: false };
   const resize = !!state.resize && (f.kind === "image" || f.kind === "video");
   if (target === "merge") return { label: "Merge", active: true };
   if (target === "same") {
@@ -175,23 +179,35 @@ function renderTargets(gs) {
   }
 }
 
+function sizeBytes() { return Math.max(0.05, Number(state.sizeMb) || 0) * 1048576; }
 function renderOptions(gs) {
   for (const b of $("compress").children) b.setAttribute("aria-pressed", String(b.dataset.v === state.compress));
   const onlyOffice = gs.every((g) => ["document", "spreadsheet", "presentation"].includes(g.kind));
+  const sizing = state.compress === "size";
+  $("size-row").hidden = !sizing;
+  $("targets").hidden = sizing;
+  $("targets").inert = sizing;
+  if (sizing) {
+    if (document.activeElement !== $("size-mb")) $("size-mb").value = String(state.sizeMb);
+    const n = state.files.length, total = state.files.reduce((a, f) => a + f.size, 0);
+    $("compress-hint").textContent = total <= sizeBytes()
+      ? `${n === 1 ? "This file is" : "These files are"} already under ${state.sizeMb} MB.`
+      : `Morph picks the best quality that fits ${n === 1 ? "this file" : `all ${n} files`} in ${state.sizeMb} MB. Formats stay the same.`;
+  } else
   $("compress-hint").textContent = onlyOffice && state.compress !== "off" && state.compress !== "light"
     ? "PDFs made from these are saved in a smaller, screen-quality form."
     : COMPRESS_HINTS[state.compress];
 
   const by = Object.fromEntries(gs.map((g) => [g.kind, g]));
   const tgt = (k) => (by[k] ? targetOf(by[k]) : null);
-  $("opt-resize").hidden = !(by.image || by.video);
+  $("opt-resize").hidden = sizing || !(by.image || by.video);
   $("resize").value = String(state.resize);
-  $("opt-merge").hidden = !(by.image && by.image.files.length > 1 && tgt("image") === "pdf");
+  $("opt-merge").hidden = sizing || !(by.image && by.image.files.length > 1 && tgt("image") === "pdf");
   $("merge").checked = state.mergeImages;
-  $("opt-join").hidden = !(by.audio && by.audio.files.length > 1);
+  $("opt-join").hidden = sizing || !(by.audio && by.audio.files.length > 1);
   $("join").checked = state.joinAudio;
   const audioOut = by.audio || (by.video && ["mp3", "m4a", "wav"].includes(tgt("video")));
-  $("opt-normalize").hidden = !audioOut;
+  $("opt-normalize").hidden = sizing || !audioOut;
   $("normalize").checked = state.normalize;
   $("dest-label").textContent = state.dest || "Next to the originals";
   $("dest-label").title = state.dest || "";
@@ -301,9 +317,13 @@ function renderFoot(gs) {
     return;
   }
   const n = activeCount(gs);
-  go.disabled = n === 0;
-  go.textContent = n === 0 ? "Convert" : `Convert ${n} ${n === 1 ? "file" : "files"}`;
-  if (n === 0) { why.hidden = false; why.textContent = "Pick a format, or turn on compression."; }
+  const squeezeOnly = state.compress === "size" || gs.every((g) => targetOf(g) === "same");
+  const verb = squeezeOnly ? "Compress" : "Convert";
+  const fits = state.compress === "size" && state.files.reduce((a, f) => a + f.size, 0) <= sizeBytes();
+  go.disabled = n === 0 || fits;
+  go.textContent = n === 0 ? verb : `${verb} ${n} ${n === 1 ? "file" : "files"}`;
+  if (fits) { why.hidden = false; why.textContent = `Already under ${state.sizeMb} MB. Nothing to do.`; }
+  else if (n === 0) { why.hidden = false; why.textContent = state.compress === "size" ? "None of these files can be made smaller." : "Pick a format, or turn on compression."; }
 }
 function renderSummary() {
   const s = $("summary"), t = state.totals;
@@ -319,8 +339,21 @@ function renderSummary() {
   if (t.cancelled) title = t.done ? `Cancelled after ${files(t.done)}` : "Cancelled";
   else if (t.failed && t.done) title = `${files(t.done)} converted, ${t.failed} failed`;
   else if (t.failed) title = t.failed === 1 ? "That file could not be converted" : `${t.failed} files could not be converted`;
-  else if (t.done) title = `${files(t.done)} converted`;
+  else if (t.done) title = `${files(t.done)} ${t.squeezed ? "compressed" : "converted"}`;
   else title = "Nothing needed converting";
+  // "Fit in N MB" has one question that matters: did it fit?
+  if (t.target && !t.cancelled) {
+    const fit = t.final <= t.target;
+    s.classList.toggle("partial", !fit);
+    s.classList.toggle("neutral", false);
+    $("summary-mark").innerHTML = fit ? ICONS.check : ICONS.warn;
+    title = fit ? `Fits: ${bytes(t.final)} in total, under ${bytes(t.target)}` : `Could not get under ${bytes(t.target)}`;
+    $("summary-title").textContent = title;
+    $("summary-sub").textContent = fit
+      ? `${bytes(t.before)} → ${bytes(t.final)} · ${t.ms < 60000 ? (t.ms / 1000).toFixed(1) + " s" : Math.round(t.ms / 60000) + " min"}`
+      : `The smallest Morph could make them is ${bytes(t.final)}.`;
+    return;
+  }
   $("summary-title").textContent = title;
   let sub = "";
   if (t.done && t.inBytes) {
@@ -349,6 +382,17 @@ async function pumpThumbs() {
 // ----------------------------------------------------------------- running
 function buildJobs() {
   const jobs = [];
+  if (state.compress === "size") {
+    // One job for everything: the size limit is shared across all the files.
+    const files = groups().flatMap((g) => g.files);
+    return [{
+      id: "job" + Date.now() + "size",
+      merge: false,
+      fileIds: files.map((f) => f.id),
+      paths: files.map((f) => f.path),
+      options: { to: "", compress: "off", outDir: state.dest, gpu: state.gpu, targetBytes: Math.round(sizeBytes()) },
+    }];
+  }
   for (const g of groups()) {
     const t = targetOf(g);
     const files = g.files.filter((f) => planFor(f, t).active);
@@ -377,7 +421,8 @@ function start() {
   state.jobs = buildJobs();
   if (!state.jobs.length) return;
   state.phase = "running";
-  state.totals = { done: 0, skipped: 0, failed: 0, cancelled: false, inBytes: 0, outBytes: 0, ms: 0, outputs: [] };
+  state.totals = { done: 0, skipped: 0, failed: 0, cancelled: false, inBytes: 0, outBytes: 0, ms: 0, outputs: [], target: 0, final: 0,
+    before: state.files.reduce((a, f) => a + f.size, 0), squeezed: state.jobs.every((j) => !j.options.to && !j.merge) };
   state.began = performance.now();
   for (const j of state.jobs) for (const id of j.fileIds) { const f = state.files.find((x) => x.id === id); f.status = "queued"; f.progress = 0; }
   render();
@@ -422,6 +467,7 @@ B.onJobEvent(({ job, event: e }) => {
       const t = state.totals;
       t.done += e.done; t.skipped += e.skipped; t.failed += e.failed; t.cancelled ||= e.cancelled;
       t.inBytes += e.inBytes; t.outBytes += e.outBytes; t.outputs.push(...e.outputs);
+      if (e.targetBytes) { t.target = e.targetBytes; t.final = e.finalBytes; }
       if (e.cancelled) {
         for (const q of state.jobs) for (const id of q.fileIds) { const x = state.files.find((y) => y.id === id); if (x) { x.status = "skipped"; x.note = "Cancelled"; } }
         state.jobs = [];
@@ -443,8 +489,14 @@ $("btn-again").onclick = () => { state.files = []; state.phase = "idle"; state.t
 $("btn-choose").onclick = $("btn-add").onclick = async () => addPaths(await B.pickFiles());
 $("btn-choose-folder").onclick = async () => { const d = await B.pickFolder("Choose a folder to convert"); if (d) addPaths([d]); };
 $("btn-clear").onclick = () => { state.files = []; state.phase = "idle"; state.totals = null; render(); };
-$("compress").onclick = (e) => { const v = e.target.dataset?.v; if (v) { resetResults(); state.compress = v; localStorage.setItem("morph.compress", v); render(); } };
+$("compress").onclick = (e) => { const v = e.target.dataset?.v; if (v) { resetResults(); state.compress = v; if (v !== "size") localStorage.setItem("morph.compress", v); render(); } };
 $("resize").onchange = (e) => { resetResults(); state.resize = Number(e.target.value); render(); };
+function setSize(mb) {
+  if (!(mb > 0)) return;
+  resetResults(); state.sizeMb = mb; localStorage.setItem("morph.sizeMb", String(mb)); render();
+}
+$("size-mb").oninput = (e) => setSize(Number(e.target.value));
+$("size-chips").onclick = (e) => { const mb = Number(e.target.dataset?.mb); if (mb) { $("size-mb").value = String(mb); setSize(mb); } };
 $("merge").onchange = (e) => { resetResults(); state.mergeImages = e.target.checked; render(); };
 $("join").onchange = (e) => { resetResults(); state.joinAudio = e.target.checked; render(); };
 $("normalize").onchange = (e) => { resetResults(); state.normalize = e.target.checked; render(); };
@@ -468,6 +520,8 @@ async function loadSettings() {
   $("set-gpu").disabled = !settings.gpuAvailable;
   $("set-gpu-sub").textContent = settings.gpuAvailable ? "Much faster video conversion." : "No supported graphics card was found.";
   $("about").textContent = "Morph " + (settings.version || "");
+  $("set-naming").value = settings.naming || "paren";
+  $("set-desktop").checked = !!settings.desktopShortcut;
   $("tip-action").hidden = settings.menu;
   if (!settings.menu) $("tip-text").innerHTML = "<b>Faster:</b> add <b>Convert with Morph</b> to the right-click menu in File Explorer.";
   else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>Convert with Morph</b>.";
@@ -479,13 +533,43 @@ $("set-menu").onchange = async (e) => { e.target.checked = await B.setMenu(e.tar
 $("tip-action").onclick = async () => { await B.setMenu(true); loadSettings(); };
 $("set-quick").onchange = (e) => B.setSettings({ quickCompress: e.target.value });
 $("set-gpu").onchange = (e) => { state.gpu = e.target.checked; B.setSettings({ gpu: e.target.checked }); };
+$("set-naming").onchange = (e) => B.setSettings({ naming: e.target.value });
+$("set-desktop").onchange = async (e) => { e.target.checked = await B.setDesktopShortcut(e.target.checked); };
+
+// Welcome screen, shown once
+function showWelcome() {
+  const w = $("welcome");
+  let naming = "paren";
+  $("w-naming").onclick = (e) => {
+    const b = e.target.closest(".choice"); if (!b) return;
+    naming = b.dataset.n;
+    for (const c of $("w-naming").children) c.setAttribute("aria-checked", String(c === b));
+  };
+  w.addEventListener("cancel", (e) => e.preventDefault());
+  $("w-go").onclick = async () => {
+    $("w-go").disabled = true; $("w-go").textContent = "Setting up…";
+    try { await B.finishOnboarding({ menu: $("w-menu").checked, desktop: $("w-desktop").checked, naming }); } catch {}
+    w.close();
+    loadSettings();
+  };
+  w.showModal();
+}
 
 B.onDrag((type, paths) => {
   if (type === "enter") document.body.classList.add("dragging");
   else document.body.classList.remove("dragging");
   if (type === "drop") addPaths(paths);
 });
-B.onFiles((paths) => addPaths(paths));
+function receive(payload) {
+  const paths = Array.isArray(payload) ? payload : payload?.paths || [];
+  if (payload?.targetSize && state.phase !== "running") {
+    resetResults();
+    state.compress = "size";
+    setTimeout(() => { $("size-mb").focus(); $("size-mb").select(); }, 150);
+  }
+  return addPaths(paths).then(render);
+}
+B.onFiles(receive);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && state.phase === "idle" && state.files.length && !$("btn-go").disabled && !$("settings").open && e.target.tagName !== "BUTTON" && e.target.tagName !== "SELECT") start();
 });
@@ -493,9 +577,13 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 (async function init() {
   state.compress = localStorage.getItem("morph.compress") || "off";
+  // "To size" is a one-off choice, not a habit to restore.
+  if (state.compress === "size") state.compress = "off";
+  state.sizeMb = Number(localStorage.getItem("morph.sizeMb")) || 10;
   state.catalog = await B.catalog();
   render();
   B.win.show();
-  addPaths(await B.initialFiles());
-  loadSettings();
+  receive(await B.initialFiles());
+  await loadSettings();
+  if (!settings.onboarded) showWelcome();
 })();

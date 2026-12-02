@@ -95,7 +95,11 @@ pub fn output_path(input: &Path, out_dir: Option<&Path>, suffix: &str, ext: &str
     // "photo.jpg" look identical side by side. When the result would sit next
     // to a file of the same name, say what it is: "photo (JPG)".
     if suffix.is_empty() && !ext.is_empty() && shares_name(&dir, input, &stem) {
-        return unique_path(&dir, &format!("{stem} ({})", ext.to_uppercase()), ext);
+        match naming() {
+            crate::Naming::Paren => return unique_path(&dir, &format!("{stem} ({})", ext.to_uppercase()), ext),
+            crate::Naming::Dash => return unique_path(&dir, &format!("{stem}-{}", ext.to_lowercase()), ext),
+            crate::Naming::Plain => {}
+        }
     }
     unique_path(&dir, &format!("{stem}{suffix}"), ext)
 }
@@ -200,5 +204,30 @@ pub fn friendly_io(e: &std::io::Error, path: &Path) -> anyhow::Error {
         NotFound => anyhow!("{name} could not be found. Was it moved or deleted?"),
         PermissionDenied => anyhow!("Windows would not let Morph read or write {name}"),
         _ => anyhow!("{name}: {e}"),
+    }
+}
+
+static NAMING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// The naming style for this run (set once per job from its options).
+pub fn set_naming(n: crate::Naming) {
+    NAMING.store(n as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn naming() -> crate::Naming {
+    match NAMING.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => crate::Naming::Dash,
+        2 => crate::Naming::Plain,
+        _ => crate::Naming::Paren,
+    }
+}
+
+pub fn human_size(bytes: u64) -> String {
+    if bytes < 1024 * 1024 {
+        format!("{} KB", (bytes / 1024).max(1))
+    } else if bytes < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
+    } else {
+        format!("{:.2} GB", bytes as f64 / 1_073_741_824.0)
     }
 }

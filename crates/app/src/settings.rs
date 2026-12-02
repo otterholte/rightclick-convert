@@ -1,4 +1,4 @@
-use morph_engine::Level;
+use morph_engine::{Level, Naming};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -8,11 +8,18 @@ pub struct Settings {
     /// Compression applied to "Convert to ..." choices in the right-click menu.
     pub quick_compress: Level,
     pub gpu: bool,
+    /// How a result is named when a same-named file is already there.
+    pub naming: Naming,
+    /// The welcome screen has been answered.
+    pub onboarded: bool,
+    /// The user wants the right-click menu. Remembered so that an update,
+    /// which has to take the menu down to replace its files, puts it back.
+    pub menu: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { quick_compress: Level::Off, gpu: true }
+        Settings { quick_compress: Level::Off, gpu: true, naming: Naming::Paren, onboarded: false, menu: true }
     }
 }
 

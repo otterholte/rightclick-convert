@@ -7,7 +7,7 @@
 
 #![allow(non_snake_case)]
 
-use morph_catalog::{compress_target, ext_of, kind_of, shell_kind_of_clsid, targets_for_ext, targets_for_kind, Kind};
+use morph_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicUsize, Ordering};
@@ -22,6 +22,7 @@ use windows::Win32::UI::Shell::{
 };
 
 const ECS_ENABLED: u32 = 0;
+const ECS_HIDDEN: u32 = 2;
 const ECF_DEFAULT: u32 = 0;
 const ECF_HASSUBCOMMANDS: u32 = 1;
 const ECF_ISSEPARATOR: u32 = 8;
@@ -112,10 +113,24 @@ fn shape_of(paths: &[String], total: usize) -> Shape {
 #[derive(Clone)]
 enum Action {
     Target { id: &'static str, label: &'static str },
-    Compress,
     Combine(&'static str),
     Options,
+    /// Compress at a fixed strength: `(command, label)`.
+    Squeeze(&'static str, &'static str),
+    /// Open Morph to fit the selection under a size.
+    ToSize,
     Separator,
+}
+
+/// The flyout of "Compress with Morph".
+fn compress_actions() -> Vec<Action> {
+    vec![
+        Action::Squeeze("compress-light", "Light"),
+        Action::Squeeze("compress", "Balanced"),
+        Action::Squeeze("compress-max", "Max"),
+        Action::Separator,
+        Action::ToSize,
+    ]
 }
 
 /// The entries of the flyout. With a known selection the list is exact; with
@@ -135,10 +150,6 @@ fn actions(kind_hint: Option<Kind>, shape: Option<&Shape>) -> Vec<Action> {
             list.push(Action::Target { id: t.id, label: t.label });
         }
         let mut extras: Vec<Action> = Vec::new();
-        let compressible = shape.map(|s| s.compressible).unwrap_or(matches!(kind, Kind::Image | Kind::Video | Kind::Audio | Kind::Pdf));
-        if compressible {
-            extras.push(Action::Compress);
-        }
         if shape.map(|s| s.count > 1).unwrap_or(true) {
             match kind {
                 Kind::Image => extras.push(Action::Combine("Combine into one PDF")),
@@ -194,6 +205,8 @@ fn remember(seen: &Seen, items: Ref<IShellItemArray>) -> Option<(Vec<String>, us
 
 #[implement(IExplorerCommand)]
 struct Root {
+    /// Which of the two entries this is, and for what kind of file.
+    class: ShellClass,
     /// File kind this entry was registered for; `None` for folders.
     kind: Option<Kind>,
     seen: Seen,
@@ -202,6 +215,9 @@ struct Root {
 }
 
 impl Root_Impl {
+    fn compressing(&self) -> bool {
+        matches!(self.class, ShellClass::Compress(_))
+    }
     fn note(&self, items: Ref<IShellItemArray>) {
         if let Some((sample, total)) = remember(&self.seen, items) {
             *self.shape.lock().unwrap_or_else(|e| e.into_inner()) = Some(shape_of(&sample, total));
@@ -212,20 +228,32 @@ impl Root_Impl {
 impl IExplorerCommand_Impl for Root_Impl {
     fn GetTitle(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        dup("Convert with Morph")
+        dup(if self.compressing() { "Compress with Morph" } else { "Convert with Morph" })
     }
     fn GetIcon(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        dup(&install_dir().join("icon.ico").to_string_lossy())
+        let file = if self.compressing() { "compress.ico" } else { "icon.ico" };
+        dup(&install_dir().join(file).to_string_lossy())
     }
     fn GetToolTip(&self, _items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         Err(E_NOTIMPL.into())
     }
     fn GetCanonicalName(&self) -> windows::core::Result<GUID> {
-        Ok(GUID::from_u128(morph_catalog::shell_clsid(self.kind)))
+        Ok(GUID::from_u128(match self.class {
+            ShellClass::Convert(kind) => shell_clsid(kind),
+            ShellClass::Compress(kind) => shell_compress_clsid(kind),
+        }))
     }
     fn GetState(&self, items: Ref<IShellItemArray>, _slow: BOOL) -> windows::core::Result<u32> {
         self.note(items);
+        // Nothing in the selection can be made smaller: no Compress entry.
+        if self.compressing() {
+            if let Some(shape) = self.shape.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                if !shape.compressible {
+                    return Ok(ECS_HIDDEN);
+                }
+            }
+        }
         Ok(ECS_ENABLED)
     }
     fn Invoke(&self, items: Ref<IShellItemArray>, _ctx: Ref<IBindCtx>) -> windows::core::Result<()> {
@@ -244,7 +272,8 @@ impl IExplorerCommand_Impl for Root_Impl {
             return Err(E_NOTIMPL.into());
         }
         let shape = self.shape.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let commands: Vec<IExplorerCommand> = actions(self.kind, shape.as_ref())
+        let list = if self.compressing() { compress_actions() } else { actions(self.kind, shape.as_ref()) };
+        let commands: Vec<IExplorerCommand> = list
             .into_iter()
             .map(|action| Sub { action, seen: self.seen.clone(), _alive: Alive::new() }.into())
             .collect();
@@ -265,9 +294,10 @@ impl IExplorerCommand_Impl for Sub_Impl {
     fn GetTitle(&self, _items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         dup(match &self.action {
             Action::Target { label, .. } => label,
-            Action::Compress => "Compress",
             Action::Combine(label) => label,
             Action::Options => "More options\u{2026}",
+            Action::Squeeze(_, label) => label,
+            Action::ToSize => "To a specific size\u{2026}",
             Action::Separator => "",
         })
     }
@@ -290,9 +320,10 @@ impl IExplorerCommand_Impl for Sub_Impl {
         }
         match &self.action {
             Action::Target { id, .. } => launch(&["--quick", id], &paths),
-            Action::Compress => launch(&["--quick", "compress"], &paths),
             Action::Combine(_) => launch(&["--quick", "combine"], &paths),
             Action::Options => launch(&["--open"], &paths),
+            Action::Squeeze(command, _) => launch(&["--quick", command], &paths),
+            Action::ToSize => launch(&["--open", "--target-size"], &paths),
             Action::Separator => Ok(()),
         }
     }
@@ -357,7 +388,7 @@ impl IEnumExplorerCommand_Impl for Enum_Impl {
 
 #[implement(IClassFactory)]
 struct Factory {
-    kind: Option<Kind>,
+    class: ShellClass,
     _alive: Alive,
 }
 
@@ -371,7 +402,11 @@ impl IClassFactory_Impl for Factory_Impl {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
         let root: IExplorerCommand = Root {
-            kind: self.kind,
+            class: self.class,
+            kind: match self.class {
+                ShellClass::Convert(kind) => kind,
+                ShellClass::Compress(kind) => Some(kind),
+            },
             seen: Arc::new(Mutex::new(None)),
             shape: Mutex::new(None),
             _alive: Alive::new(),
@@ -405,10 +440,10 @@ extern "system" fn DllGetClassObject(clsid: *const GUID, iid: *const GUID, objec
     }
     unsafe { *object = std::ptr::null_mut() };
     let wanted = unsafe { (*clsid).to_u128() };
-    let Some(kind) = shell_kind_of_clsid(wanted) else {
+    let Some(class) = shell_class(wanted) else {
         return CLASS_E_CLASSNOTAVAILABLE;
     };
-    let factory: IClassFactory = Factory { kind, _alive: Alive::new() }.into();
+    let factory: IClassFactory = Factory { class, _alive: Alive::new() }.into();
     unsafe { factory.query(iid, object) }
 }
 

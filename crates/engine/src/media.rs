@@ -21,6 +21,9 @@ pub struct Probe {
     pub acodec: Option<String>,
     pub sample_rate: Option<u32>,
     pub hi_res_audio: bool,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub fps: Option<f64>,
 }
 
 fn parse_clock(s: &str) -> Option<f64> {
@@ -47,7 +50,23 @@ pub fn probe(path: &Path) -> Result<Probe> {
         } else if l.starts_with("Stream #") {
             if let Some(i) = l.find("Video: ") {
                 if !l.contains("attached pic") && p.vcodec.is_none() {
-                    p.vcodec = l[i + 7..].split([' ', ',']).next().map(str::to_string);
+                    let rest = &l[i + 7..];
+                    p.vcodec = rest.split([' ', ',']).next().map(str::to_string);
+                    for part in rest.split(',') {
+                        let part = part.trim();
+                        if let Some(n) = part.strip_suffix(" fps") {
+                            p.fps = n.trim().parse().ok();
+                        }
+                        let first = part.split_whitespace().next().unwrap_or("");
+                        if let Some((w, h)) = first.split_once('x') {
+                            if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
+                                if w >= 16 && h >= 16 && p.width.is_none() {
+                                    p.width = Some(w);
+                                    p.height = Some(h);
+                                }
+                            }
+                        }
+                    }
                 }
             } else if let Some(i) = l.find("Audio: ") {
                 if p.acodec.is_none() {
@@ -442,4 +461,118 @@ pub fn combine_audio(
             Err(e)
         }
     }
+}
+
+/// Compress a video or audio file so the result is at most `budget` bytes.
+/// The bitrate is worked out from the length; video is also scaled down when
+/// the size would otherwise leave too few bits per pixel to look decent.
+pub fn fit_bytes(
+    input: &Path,
+    budget: u64,
+    opts: &Options,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(f32) + Sync),
+) -> Result<Converted> {
+    let src_ext = ext_of(input);
+    let pr = probe(input)?;
+    let seconds = pr
+        .duration
+        .filter(|d| *d > 0.05)
+        .ok_or_else(|| anyhow!("Morph could not tell how long this file is"))?;
+    let size_text = crate::util::human_size(budget);
+    let mut total_kbps = budget as f64 * 8.0 / seconds / 1000.0 * 0.96;
+    let is_video = pr.vcodec.is_some();
+
+    let (target, suffix) = if is_video {
+        ("mp4", "-compressed")
+    } else {
+        match compress_target(&src_ext) {
+            Some(t @ ("mp3" | "m4a" | "ogg" | "opus")) => (t, "-compressed"),
+            // Lossless audio cannot hit a size; MP3 can.
+            _ => ("mp3", ""),
+        }
+    };
+    let out = output_path(input, opts.out_dir.as_deref(), suffix, target);
+    let tmp = temp_sibling(&out);
+
+    for attempt in 0..3 {
+        let mut a: Vec<std::ffi::OsString> = vec!["-i".into(), input.into()];
+        if is_video {
+            let audio_kbps: f64 = if pr.acodec.is_none() {
+                0.0
+            } else if total_kbps > 1500.0 {
+                128.0
+            } else if total_kbps > 500.0 {
+                96.0
+            } else {
+                64.0
+            };
+            let video_kbps = total_kbps - audio_kbps;
+            if video_kbps < 60.0 {
+                bail!("This video is too long to fit in {size_text}");
+            }
+            // Largest height that still gets enough bits per pixel to look good.
+            let (w, h) = (pr.width.unwrap_or(1280) as f64, pr.height.unwrap_or(720));
+            let fps = pr.fps.unwrap_or(30.0).clamp(1.0, 60.0);
+            let cap = h.min(opts.max_dim.unwrap_or(u32::MAX));
+            let mut out_h = 240u32.min(cap);
+            for step in [cap, 2160, 1440, 1080, 720, 540, 480, 360, 240] {
+                if step > cap {
+                    continue;
+                }
+                let out_w = w * step as f64 / h as f64;
+                let bits_per_pixel = video_kbps * 1000.0 / (out_w * step as f64 * fps);
+                if bits_per_pixel >= 0.045 {
+                    out_h = step;
+                    break;
+                }
+            }
+            let v = video_kbps.floor() as u64;
+            a.extend(os(&["-map", "0:v:0", "-map", "0:a:0?", "-vf", &scale_filter(Some(out_h))]));
+            a.extend(os(&[
+                "-c:v", "libx264", "-preset", "veryfast", "-b:v", &format!("{v}k"), "-maxrate", &format!("{}k", v * 115 / 100),
+                "-bufsize", &format!("{}k", v * 2), "-pix_fmt", "yuv420p",
+            ]));
+            if pr.acodec.is_some() {
+                a.extend(os(&["-c:a", "aac", "-b:a", &format!("{}k", audio_kbps as u64)]));
+            }
+            a.extend(os(&["-movflags", "+faststart"]));
+        } else {
+            let floor = if target == "opus" { 16.0 } else { 32.0 };
+            let kbps = total_kbps.min(320.0).floor();
+            if kbps < floor {
+                bail!("This recording is too long to fit in {size_text}");
+            }
+            let codec = match target {
+                "m4a" => "aac",
+                "ogg" => "libvorbis",
+                "opus" => "libopus",
+                _ => "libmp3lame",
+            };
+            a.extend(os(&["-vn", "-map", "0:a:0", "-map_metadata", "0", "-c:a", codec, "-b:a", &format!("{}k", kbps as u64)]));
+            if kbps < 64.0 {
+                a.extend(os(&["-ac", "1"]));
+            }
+            if opts.normalize {
+                a.extend(os(&["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100"]));
+            }
+        }
+        a.push(tmp.clone().into());
+        if let Err(e) = run_ffmpeg(&a, pr.duration, cancel, progress) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        let size = file_size(&tmp);
+        if size <= budget {
+            std::fs::rename(&tmp, &out).map_err(|e| anyhow!("Could not save the result: {e}"))?;
+            return Ok(Converted { output: Some(out), note: None });
+        }
+        // Overshot (encoders only aim for a bitrate): aim lower and go again.
+        total_kbps *= budget as f64 / size as f64 * 0.94;
+        let _ = std::fs::remove_file(&tmp);
+        if attempt == 2 {
+            break;
+        }
+    }
+    bail!("This file could not be brought under {size_text}")
 }

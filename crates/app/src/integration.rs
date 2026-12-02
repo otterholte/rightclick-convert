@@ -2,7 +2,7 @@
 //! user's registry hive: no administrator rights, nothing system-wide.
 
 use anyhow::Result;
-use morph_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, targets_for_ext, Kind, KINDS, SHELL_PACKAGE};
+use morph_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, SHELL_PACKAGE};
 use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -57,9 +57,6 @@ fn items_for(ext: &str, kind: Kind) -> Vec<Item> {
         items.push(Item { key: key.into(), label: label.into(), args: args.into(), separator_before: first_extra });
         first_extra = false;
     };
-    if compress_target(ext).is_some() {
-        extra("50compress", "Compress", "--quick compress", &mut items);
-    }
     match kind {
         Kind::Image => extra("60combine", "Combine into one PDF", "--quick combine", &mut items),
         Kind::Pdf => extra("60combine", "Merge into one PDF", "--quick combine", &mut items),
@@ -70,27 +67,71 @@ fn items_for(ext: &str, kind: Kind) -> Vec<Item> {
     items
 }
 
+fn compress_items() -> Vec<Item> {
+    let item = |key: &str, label: &str, args: &str, sep: bool| Item {
+        key: key.into(),
+        label: label.into(),
+        args: args.into(),
+        separator_before: sep,
+    };
+    vec![
+        item("10light", "Light", "--quick compress-light", false),
+        item("20balanced", "Balanced", "--quick compress", false),
+        item("30max", "Max", "--quick compress-max", false),
+        item("90size", "To a specific size…", "--open --target-size", true),
+    ]
+}
+
+fn compress_base(ext: &str) -> String {
+    format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell\\{VERB}Compress")
+}
+
+/// The two icon files the menus point at live next to the app.
+fn write_icons() {
+    let dir = install_dir();
+    let files: [(&str, &[u8]); 2] = [
+        ("icon.ico", include_bytes!("../icons/icon.ico")),
+        ("compress.ico", include_bytes!("../icons/compress.ico")),
+    ];
+    for (name, bytes) in files {
+        let path = dir.join(name);
+        if std::fs::read(&path).map(|old| old != bytes).unwrap_or(true) {
+            let _ = std::fs::write(&path, bytes);
+        }
+    }
+}
+
+fn write_menu(hkcu: &RegKey, path: &str, title: &str, icon: &str, items: Vec<Item>, exe: &str) -> Result<()> {
+    let _ = hkcu.delete_subkey_all(path);
+    let (key, _) = hkcu.create_subkey(path)?;
+    key.set_value("MUIVerb", &title)?;
+    key.set_value("Icon", &icon)?;
+    key.set_value("SubCommands", &"")?;
+    key.set_value("MultiSelectModel", &"Player")?;
+    for item in items {
+        let (k, _) = hkcu.create_subkey(format!("{path}\\shell\\{}", item.key))?;
+        k.set_value("MUIVerb", &item.label)?;
+        k.set_value("MultiSelectModel", &"Player")?;
+        if item.separator_before {
+            k.set_value("CommandFlags", &0x20u32)?;
+        }
+        let (c, _) = hkcu.create_subkey(format!("{path}\\shell\\{}\\command", item.key))?;
+        c.set_value("", &format!("\"{exe}\" {} \"%1\"", item.args))?;
+    }
+    Ok(())
+}
+
 /// The classic menu (under "Show more options" on Windows 11) and "Open with".
 fn install_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exe = exe();
+    write_icons();
+    let squeeze_icon = install_dir().join("compress.ico").to_string_lossy().to_string();
     for (ext, kind) in all_exts() {
-        let path = base(ext);
-        let _ = hkcu.delete_subkey_all(&path);
-        let (key, _) = hkcu.create_subkey(&path)?;
-        key.set_value("MUIVerb", &"Convert with Morph")?;
-        key.set_value("Icon", &format!("\"{exe}\",0"))?;
-        key.set_value("SubCommands", &"")?;
-        key.set_value("MultiSelectModel", &"Player")?;
-        for item in items_for(ext, kind) {
-            let (k, _) = hkcu.create_subkey(format!("{path}\\shell\\{}", item.key))?;
-            k.set_value("MUIVerb", &item.label)?;
-            k.set_value("MultiSelectModel", &"Player")?;
-            if item.separator_before {
-                k.set_value("CommandFlags", &0x20u32)?;
-            }
-            let (c, _) = hkcu.create_subkey(format!("{path}\\shell\\{}\\command", item.key))?;
-            c.set_value("", &format!("\"{exe}\" {} \"%1\"", item.args))?;
+        write_menu(&hkcu, &base(ext), "Convert with Morph", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
+        let _ = hkcu.delete_subkey_all(compress_base(ext));
+        if compress_target(ext).is_some() {
+            write_menu(&hkcu, &compress_base(ext), "Compress with Morph", &squeeze_icon, compress_items(), &exe)?;
         }
     }
     // Folders: open Morph with everything inside.
@@ -138,6 +179,7 @@ fn remove_registry() -> Result<()> {
     }
     for (ext, _) in all_exts() {
         let _ = hkcu.delete_subkey_all(base(ext));
+        let _ = hkcu.delete_subkey_all(compress_base(ext));
         // Tidy up containers we created, but only if nothing else lives there.
         for parent in [
             format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell"),
@@ -176,7 +218,9 @@ fn install_dir() -> PathBuf {
 
 /// Is the Explorer extension library sitting next to the app?
 fn modern_available() -> bool {
-    install_dir().join("morph_shell.dll").exists()
+    // MORPH_CLASSIC_MENU lets tests exercise the fallback that PCs without
+    // Developer Mode get.
+    std::env::var_os("MORPH_CLASSIC_MENU").is_none() && install_dir().join("morph_shell.dll").exists()
 }
 
 fn package_registered() -> bool {
@@ -198,10 +242,21 @@ fn manifest() -> String {
             guid_string(shell_clsid(kind))
         ));
     }
+    for kind in COMPRESS_KINDS {
+        classes.push_str(&format!(
+            "              <com:Class Id=\"{}\" Path=\"morph_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            guid_string(shell_compress_clsid(kind))
+        ));
+    }
     let mut types = String::new();
     for (ext, kind) in all_exts() {
+        let squeeze = if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
+            format!("<desktop4:Verb Id=\"MorphCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
+        } else {
+            String::new()
+        };
         types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"MorphConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"MorphConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
             guid_string(shell_clsid(Some(kind)))
         ));
     }
@@ -325,6 +380,7 @@ fn remove_classic_verbs() {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     for (ext, _) in all_exts() {
         let _ = hkcu.delete_subkey_all(base(ext));
+        let _ = hkcu.delete_subkey_all(compress_base(ext));
     }
     let _ = hkcu.delete_subkey_all(format!("Software\\Classes\\Directory\\shell\\{VERB}"));
     notify_shell();
@@ -337,6 +393,9 @@ pub fn install() -> Result<()> {
     install_registry()?;
     if modern_available() && register_package() {
         remove_classic_verbs();
+    } else {
+        // Never show Morph twice: no top-level entry alongside the classic one.
+        unregister_package();
     }
     Ok(())
 }

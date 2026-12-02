@@ -3,3 +3,5 @@ vendor/
 testdata/
 *.log
 crates/app/gen/
+crates/setup/payload/
+dist/

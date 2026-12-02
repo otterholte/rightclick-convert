@@ -60,11 +60,23 @@
 
       <div class="group">
         <h3>Compression</h3>
-        <div class="seg" id="compress" role="group" aria-label="Compression">
+        <div class="seg five" id="compress" role="group" aria-label="Compression">
           <button type="button" data-v="off">Off</button>
           <button type="button" data-v="light">Light</button>
           <button type="button" data-v="balanced">Balanced</button>
           <button type="button" data-v="max">Max</button>
+          <button type="button" data-v="size">To size</button>
+        </div>
+        <div class="size-row" id="size-row" hidden>
+          <label for="size-mb">All the files together, under:</label>
+          <div class="size-line">
+            <div class="size-input"><input id="size-mb" type="number" min="0.1" step="0.5" value="10" inputmode="decimal" aria-label="Size in megabytes"><span>MB</span></div>
+            <div class="size-chips" id="size-chips">
+              <button type="button" data-mb="10">10 MB</button>
+              <button type="button" data-mb="25">25 MB</button>
+              <button type="button" data-mb="100">100 MB</button>
+            </div>
+          </div>
         </div>
         <p class="hint" id="compress-hint"></p>
       </div>
@@ -125,8 +137,46 @@
       <div class="lbl"><b>Use the graphics card for video</b><span id="set-gpu-sub">Much faster video conversion.</span></div>
       <label class="switch"><input type="checkbox" id="set-gpu"><i></i></label>
     </div>
+    <div class="opt">
+      <div class="lbl"><b>Naming converted files</b><span>Used when the new file would have the same name as one already there.</span></div>
+      <select class="select" id="set-naming">
+        <option value="paren">photo (JPG)</option><option value="dash">photo-jpg</option><option value="plain">photo</option>
+      </select>
+    </div>
+    <div class="opt">
+      <div class="lbl"><b>Desktop shortcut</b><span>Keep a Morph icon on the desktop.</span></div>
+      <label class="switch"><input type="checkbox" id="set-desktop"><i></i></label>
+    </div>
   </div>
   <div class="dlg-foot"><span id="about">Morph 1.0</span><span>Free. Files never leave this PC.</span></div>
+</dialog>
+
+<dialog id="welcome" class="welcome">
+  <div class="w-head">
+    <img src="icon.png" alt="">
+    <h2>Welcome to Morph</h2>
+    <p>Three quick choices. You can change them any time in Settings.</p>
+  </div>
+  <div class="w-body">
+    <div class="opt">
+      <div class="lbl"><b>Add Morph to the right-click menu</b><span>Convert or compress files straight from File Explorer.</span></div>
+      <label class="switch"><input type="checkbox" id="w-menu" checked><i></i></label>
+    </div>
+    <div class="opt">
+      <div class="lbl"><b>Add a shortcut to the desktop</b><span>You can also find Morph in the Start menu.</span></div>
+      <label class="switch"><input type="checkbox" id="w-desktop" checked><i></i></label>
+    </div>
+    <div class="w-name">
+      <b>How should converted files be named?</b>
+      <span>Windows hides endings like .jpg, so this is how you tell the new file from the original.</span>
+      <div class="choices" id="w-naming" role="radiogroup" aria-label="Naming converted files">
+        <button type="button" class="choice" role="radio" data-n="paren" aria-checked="true"><span class="ex">photo (JPG)</span><span class="cap">Type in brackets</span></button>
+        <button type="button" class="choice" role="radio" data-n="dash" aria-checked="false"><span class="ex">photo-jpg</span><span class="cap">Type after a dash</span></button>
+        <button type="button" class="choice" role="radio" data-n="plain" aria-checked="false"><span class="ex">photo</span><span class="cap">Just the name</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="w-foot"><button class="btn primary big" id="w-go" type="button">Get started</button></div>
 </dialog>
 
 <script src="backend.js"></script>
