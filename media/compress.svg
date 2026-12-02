@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- RightClick Compress: two arrows squeezing a bar, on the same tile as the logo. -->
+  <defs>
+    <linearGradient id="bg" x1="0.12" y1="0.04" x2="0.88" y2="0.98">
+      <stop offset="0" stop-color="#ff9a5c"/>
+      <stop offset="0.55" stop-color="#f26a2a"/>
+      <stop offset="1" stop-color="#d9481a"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.5" cy="0.02" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#7a2606" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#bg)"/>
+  <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#shine)"/>
+  <g fill="#ffffff" filter="url(#lift)">
+    <path d="M 307 275 H 717 L 512 449 Z" stroke="#ffffff" stroke-width="24" stroke-linejoin="round"/>
+    <rect x="449" y="176" width="126" height="112" rx="22"/>
+    <path d="M 307 749 H 717 L 512 575 Z" stroke="#ffffff" stroke-width="24" stroke-linejoin="round"/>
+    <rect x="449" y="736" width="126" height="112" rx="22"/>
+    <rect x="256" y="481" width="512" height="62" rx="31"/>
+  </g>
+</svg>

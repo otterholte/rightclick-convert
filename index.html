@@ -85,15 +85,17 @@ h1 span { color: var(--a); }
 }
 .fine { color: var(--text-3); font-size: 13.5px; margin-top: 14px; }
 
-/* the video: plays silently on a loop, click for sound */
+/* the video: a still thumbnail until someone presses play */
 .film { position: relative; margin: 0 auto; max-width: 1000px; border-radius: 22px; overflow: hidden; background: #f3ede8; border: 1px solid var(--line); box-shadow: 0 40px 90px -40px rgba(120,50,15,.38); cursor: pointer; }
 .film video { width: 100%; aspect-ratio: 16 / 9; }
-.film .sound { position: absolute; right: 18px; top: 18px; display: flex; align-items: center; gap: 12px; padding: 12px 22px 12px 14px; border-radius: 999px; background: rgba(29,20,16,.86); color: #fff; font: 700 15.5px Inter, system-ui, sans-serif; border: 0; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.25); white-space: nowrap; }
+.film .sound { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 12px; padding: 12px 22px 12px 14px; border-radius: 999px; background: rgba(29,20,16,.86); color: #fff; font: 700 15.5px Inter, system-ui, sans-serif; border: 0; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.25); white-space: nowrap; }
 .film .sound b { width: 34px; height: 34px; border-radius: 50%; background: var(--a); display: grid; place-items: center; }
 .film .sound b svg { width: 14px; height: 14px; margin-left: 2px; }
 .film.playing .sound { display: none; }
 .film.playing { cursor: default; }
-@media (max-width: 620px) { .film .sound { right: 10px; top: 10px; padding: 8px 16px 8px 10px; font-size: 14px; } .film .sound b { width: 28px; height: 28px; } }
+.film:not(.playing):hover .sound { background: rgba(29,20,16,.94); transform: translate(-50%, -50%) scale(1.04); }
+.film .sound { transition: transform .2s, background .2s; }
+@media (max-width: 620px) { .film .sound { padding: 4px; font-size: 0; gap: 0; } .film .sound b { width: 34px; height: 34px; } .film .sound b svg { width: 13px; height: 13px; } }
 
 section { padding: 84px 0; }
 h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
@@ -160,13 +162,13 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
       <div class="crumb">This PC › Pictures › Trip to the coast</div>
     </div>
     <div class="a band" id="sband"></div>
-    <div class="a cm" id="m1" style="width:178px">
+    <div class="a cm" id="m1" style="width:160px">
       <div class="r dim">Open</div><div class="r dim">Share</div><div class="r dim">Copy as path</div><div class="s"></div>
-      <div class="r" id="m1rc"><img src="media/logo.svg" alt="">RightClick Convert<u>›</u></div><div class="s"></div>
+      <div class="r" id="m1conv"><img src="media/logo.svg" alt="">Convert<u>›</u></div>
+      <div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div><div class="s"></div>
       <div class="r dim">Show more options</div>
     </div>
-    <div class="a cm" id="m2" style="width:112px"><div class="r" id="m2conv">Convert<u>›</u></div><div class="r">Compress<u>›</u></div></div>
-    <div class="a cm" id="m3" style="width:84px"><div class="r" id="m3jpg">JPG</div><div class="r">PNG</div><div class="r">WebP</div><div class="r">AVIF</div><div class="r">PDF</div></div>
+    <div class="a cm" id="m2" style="width:84px"><div class="r" id="m2jpg">JPG</div><div class="r">PNG</div><div class="r">WebP</div><div class="r">AVIF</div><div class="r">PDF</div></div>
     <div class="a tst" id="stst"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><div><b>3 files converted to JPG</b>9.6 MB → 2.4 MB · 75% smaller</div></div>
     <svg class="a ptr" id="sptr" viewBox="0 0 20 26"><path d="M2 1.5v20l5.2-4.8 3.6 8 3.4-1.5-3.6-7.9H18z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
   </div></div>
@@ -174,8 +176,8 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
 
 <section id="video" style="padding:36px 0 0"><div class="wrap">
   <div class="film" id="film">
-    <video id="vid" src="media/rightclick-convert.mp4" poster="media/poster.jpg" muted loop playsinline autoplay preload="auto" aria-label="A 35-second video showing how RightClick Convert works"></video>
-    <button class="sound" id="sound" type="button"><b><svg viewBox="0 0 14 14"><path d="M3 1.5v11L12 7z" fill="#fff"/></svg></b>Play with sound</button>
+    <video id="vid" src="media/rightclick-convert.mp4?v=121" poster="media/poster.jpg?v=121" playsinline preload="metadata" aria-label="A 35-second video showing how RightClick Convert works"></video>
+    <button class="sound" id="sound" type="button" aria-label="Play the video with sound"><b><svg viewBox="0 0 14 14"><path d="M3 1.5v11L12 7z" fill="#fff"/></svg></b>Play with sound</button>
   </div>
 </div></section>
 
@@ -186,7 +188,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
   </div>
   <div class="steps">
     <div class="step"><div class="n">1</div><h3>Select your files</h3><p>One file, a whole batch, or a folder, right where they are in File Explorer.</p></div>
-    <div class="step"><div class="n">2</div><h3>Right-click → RightClick Convert</h3><p>Choose <b>Convert</b>. You only see the formats that make sense for those files.</p></div>
+    <div class="step"><div class="n">2</div><h3>Right-click → Convert</h3><p>Choose <b>Convert</b> in the menu. You only see the formats that make sense for those files.</p></div>
     <div class="step"><div class="n">3</div><h3>Pick a format</h3><p>The new files appear next to the originals, named so you can tell them apart. Your originals are never changed.</p></div>
   </div>
   <p class="also">Need it smaller? Choose <b>Compress</b> instead: light, balanced, max, or make everything fit under a size, like 10 MB for an email. One file or a thousand, there's no limit.</p>
@@ -204,7 +206,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
     <ol>
       <li>Open <b>RightClick-Convert-Setup.exe</b>. It installs in a few seconds, no admin password.</li>
       <li>If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
-      <li>Right-click any file and choose <b>RightClick Convert</b>. On some PCs it's under <b>Show more options</b>.</li>
+      <li>Right-click any file and choose <b>Convert</b> or <b>Compress</b>. On some PCs they're under <b>Show more options</b>.</li>
     </ol>
   </div>
 </div></section>
@@ -233,20 +235,19 @@ const onWindows = /Windows/.test(navigator.userAgent);
 document.querySelectorAll('[data-download]').forEach((a) => { if (onWindows || a.closest('.dl')) a.href = DOWNLOAD; });
 if (!onWindows) document.getElementById('heroFine').textContent = 'For Windows 10 & 11. Open this page on your PC to install it.';
 
-// The video loops silently; a click restarts it with sound and controls.
+// The video shows its thumbnail until a click plays it with sound and controls.
 const film = document.getElementById('film'), vid = document.getElementById('vid');
 function withSound() {
   if (film.classList.contains('playing')) return;
   film.classList.add('playing');
-  vid.loop = false; vid.muted = false; vid.controls = true; vid.currentTime = 0; vid.play();
+  vid.muted = false; vid.controls = true; vid.currentTime = 0; vid.play();
 }
 film.addEventListener('click', withSound);
-vid.addEventListener('ended', () => { vid.controls = false; vid.muted = true; vid.loop = true; film.classList.remove('playing'); vid.play(); });
-// Respect people who prefer less motion: no autoplay, just the poster.
+// When it ends, back to the thumbnail.
+vid.addEventListener('ended', () => { vid.controls = false; film.classList.remove('playing'); vid.load(); });
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (still) { vid.removeAttribute('autoplay'); vid.pause(); }
 
-// ---- the hero illustration: select, right-click, RightClick Convert › Convert › JPG
+// ---- the hero illustration: select, right-click, Convert › JPG
 (() => {
   const PIC = {
     lake: '<svg viewBox="0 0 160 120"><rect width="160" height="120" fill="#ffc29b"/><circle cx="116" cy="36" r="13" fill="#fff4cf"/><path d="M0 74 L30 42 L52 62 L78 30 L108 62 L130 46 L160 70 V84 H0Z" fill="#9b6f9a"/><path d="M0 84 L22 66 L44 80 L70 56 L98 80 L126 64 L160 82 V88 H0Z" fill="#6b4f7c"/><rect y="86" width="160" height="34" fill="#5f93bf"/><g fill="#2f4b3a"><path d="M12 88 l6-16 6 16z"/><path d="M22 90 l7-20 7 20z"/><path d="M142 88 l6-15 6 15z"/></g></svg>',
@@ -272,7 +273,7 @@ if (still) { vid.removeAttribute('autoplay'); vid.pause(); }
   const put = (el, x, y, o = 1, s = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${s})`; el.style.opacity = o; };
   const path = (t, k) => { if (t <= k[0][0]) return [k[0][1], k[0][2]]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { const q = io(clamp((t - k[i - 1][0]) / (k[i][0] - k[i - 1][0]))); return [k[i - 1][1] + (k[i][1] - k[i - 1][1]) * q, k[i - 1][2] + (k[i][2] - k[i - 1][2]) * q]; } const l = k[k.length - 1]; return [l[1], l[2]]; };
   const LOOP = 9;
-  const M1 = { x: 150, y: 172 }, M2 = { x: 150 + 172, y: 172 + 113 }, M3 = { x: 322 + 106, y: 285 };
+  const M1 = { x: 150, y: 172 }, M2 = { x: 150 + 154, y: 172 + 113 - 14 };
   function draw(t) {
     const all = W(t, 0, LOOP - .25, .35);
     put($s('xw'), 0, 30, all);
@@ -285,13 +286,11 @@ if (still) { vid.removeAttribute('autoplay'); vid.pause(); }
     put(band, 10, 110, W(t, .6, 1.35, .1));
     const menus = W(t, 1.55, 4.05, .1);
     put($s('m1'), M1.x, M1.y + (1 - P(t, 1.55, 1.75)) * -6, menus);
-    $s('m1rc').classList.toggle('hot', t > 2.25);
-    put($s('m2'), M2.x, M2.y, W(t, 2.45, 4.05, .1));
-    $s('m2conv').classList.toggle('hot', t > 2.95);
-    put($s('m3'), M3.x, M3.y, W(t, 3.1, 4.05, .1));
-    $s('m3jpg').classList.toggle('hot', t > 3.55);
+    $s('m1conv').classList.toggle('hot', t > 2.25);
+    put($s('m2'), M2.x, M2.y + (1 - P(t, 2.5, 2.7)) * -5, W(t, 2.5, 4.05, .1));
+    $s('m2jpg').classList.toggle('hot', t > 3.15);
     put($s('stst'), 270, 372 + (1 - P(t, 4.1, 4.45)) * 20, W(t, 4.1, 7.9, .25));
-    const [cx, cy] = path(t, [[.2, 300, 400], [.6, 10, 110], [1.2, 362, 210], [1.5, M1.x, M1.y], [1.9, M1.x, M1.y], [2.25, M1.x + 80, M1.y + 113], [2.55, M1.x + 166, M1.y + 113], [2.95, M2.x + 50, M2.y + 14], [3.15, M2.x + 100, M2.y + 14], [3.55, M3.x + 30, M3.y + 14], [3.9, M3.x + 30, M3.y + 14], [4.6, 470, 230]]);
+    const [cx, cy] = path(t, [[.2, 300, 400], [.6, 10, 110], [1.2, 362, 210], [1.5, M1.x, M1.y], [1.9, M1.x, M1.y], [2.25, M1.x + 70, M1.y + 113], [2.6, M1.x + 140, M1.y + 113], [3.15, M2.x + 34, M2.y + 14], [3.9, M2.x + 34, M2.y + 14], [4.6, 470, 230]]);
     put($s('sptr'), cx, cy, W(t, .2, 5, .25), (t > 1.5 && t < 1.6) || (t > 3.85 && t < 3.95) ? .88 : 1);
   }
   const fit = () => { stage.style.transform = `scale(${scene.clientWidth / 540})`; };
