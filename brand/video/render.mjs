@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const FFMPEG = join(ROOT, 'vendor', 'ffmpeg.exe');
-const VOICE = join(HERE, '..', 'voice', 'v2-take2.mp3');
+const VOICE = join(HERE, '..', 'voice', 'v3.wav');
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
 const PORT = 9555, FPS = 30, W = 1920, H = 1080;
 const [mode, ...args] = process.argv.slice(2);

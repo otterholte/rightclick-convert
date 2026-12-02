@@ -524,7 +524,7 @@ async function loadSettings() {
   $("set-desktop").checked = !!settings.desktopShortcut;
   $("tip-action").hidden = settings.menu;
   if (!settings.menu) $("tip-text").innerHTML = "<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in File Explorer.";
-  else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>RightClick Convert</b>.";
+  else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>Convert</b> or <b>Compress</b>.";
 }
 $("btn-settings").onclick = () => $("settings").showModal();
 $("settings-close").onclick = () => $("settings").close();

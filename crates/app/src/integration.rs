@@ -49,33 +49,22 @@ fn item(key: &str, label: &str, args: &str, separator_before: bool) -> Item {
     Item { key: key.into(), label: label.into(), args: args.into(), separator_before, children: Vec::new() }
 }
 
-fn submenu(key: &str, label: &str, children: Vec<Item>) -> Item {
-    Item { key: key.into(), label: label.into(), args: String::new(), separator_before: false, children }
-}
-
-/// Under "RightClick Convert": Convert ›, Compress ›, then the extras.
+/// The "Convert" flyout: the formats, then the extras. Kept within the 16
+/// entries Windows shows in a classic cascading menu.
 fn items_for(ext: &str, kind: Kind) -> Vec<Item> {
     let mut targets = targets_for_ext(ext);
-    // Windows' classic cascading menu shows at most 16 entries in total and
-    // silently drops the rest. Make room by leaving out the least-used
-    // formats; they are still in the app under "More options…".
-    let others = 1 + if compress_target(ext).is_some() { 1 + compress_items().len() } else { 0 }
-        + usize::from(matches!(kind, Kind::Image | Kind::Pdf | Kind::Audio)) + 1;
+    let others = usize::from(matches!(kind, Kind::Image | Kind::Pdf | Kind::Audio)) + 1;
     for rare in ["ico", "tiff", "bmp", "gif"] {
         if targets.len() + others <= 16 {
             break;
         }
         targets.retain(|t| t.id != rare);
     }
-    let formats: Vec<Item> = targets
+    let mut items: Vec<Item> = targets
         .into_iter()
         .enumerate()
         .map(|(i, t)| item(&format!("{:02}{}", 10 + i, t.id), t.label, &format!("--quick {}", t.id), false))
         .collect();
-    let mut items = vec![submenu("10convert", "Convert", formats)];
-    if compress_target(ext).is_some() {
-        items.push(submenu("20compress", "Compress", compress_items()));
-    }
     match kind {
         Kind::Image => items.push(item("60combine", "Combine into one PDF", "--quick combine", true)),
         Kind::Pdf => items.push(item("60combine", "Merge into one PDF", "--quick combine", true)),
@@ -149,10 +138,13 @@ fn install_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exe = exe();
     write_icons();
+    let squeeze_icon = install_dir().join("compress.ico").to_string_lossy().to_string();
     for (ext, kind) in all_exts() {
-        write_menu(&hkcu, &base(ext), "RightClick Convert", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
-        // Compress now lives inside RightClick Convert; drop the old entry.
+        write_menu(&hkcu, &base(ext), "Convert", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
         let _ = hkcu.delete_subkey_all(compress_base(ext));
+        if compress_target(ext).is_some() {
+            write_menu(&hkcu, &compress_base(ext), "Compress", &squeeze_icon, compress_items(), &exe)?;
+        }
     }
     // Folders: open RightClick Convert with everything inside.
     let dir = format!("Software\\Classes\\Directory\\shell\\{VERB}");
@@ -270,8 +262,13 @@ fn manifest() -> String {
     }
     let mut types = String::new();
     for (ext, kind) in all_exts() {
+        let squeeze = if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
+            format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
+        } else {
+            String::new()
+        };
         types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
             guid_string(shell_clsid(Some(kind)))
         ));
     }

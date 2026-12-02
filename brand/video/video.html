@@ -215,20 +215,16 @@ body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", s
   <div class="mi dim"><span class="gl"></span>Share</div>
   <div class="mi dim"><span class="gl"></span>Copy as path</div>
   <div class="sep"></div>
-  <div class="mi" id="miRC"><svg class="gl" viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert<u>›</u></div>
+  <div class="mi" id="miConv"><svg class="gl" viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>Convert<u>›</u></div>
+  <div class="mi" id="miComp"><svg class="gl" viewBox="0 0 1024 1024"><use href="#compressIcon"/></svg>Compress<u>›</u></div>
   <div class="sep"></div>
   <div class="mi dim"><span class="gl"></span>Show more options</div>
 </div>
-<div id="fly2" class="abs menu fly">
-  <div class="mi" id="f2Convert">Convert<u>›</u></div>
-  <div class="mi" id="f2Compress">Compress<u>›</u></div>
-  <div class="sep"></div><div class="mi dim">Combine into one PDF</div>
-  <div class="sep"></div><div class="mi dim">More options…</div>
-</div>
-<div id="flyConvert" class="abs menu fly" style="width:200px">
+<div id="flyConvert" class="abs menu fly" style="width:240px">
   <div class="mi" id="fJPG">JPG</div><div class="mi">PNG</div><div class="mi">WebP</div><div class="mi">AVIF</div><div class="mi">PDF</div>
+  <div class="sep"></div><div class="mi dim">Combine into one PDF</div>
 </div>
-<div id="flyCompress" class="abs menu fly">
+<div id="flyCompress" class="abs menu fly" style="width:240px">
   <div class="mi" id="fLight">Light</div><div class="mi">Balanced</div><div class="mi">Max</div>
   <div class="sep"></div><div class="mi" id="fSize">To a specific size…</div>
 </div>
@@ -373,15 +369,15 @@ FILES.forEach((f, i) => {
 const cam = document.createElement('div');
 cam.id = 'cam'; cam.className = 'abs'; cam.style.transformOrigin = '0 0';
 document.body.insertBefore(cam, document.getElementById('toast'));
-for (const id of ['exp', 'band', 'menu', 'fly2', 'flyConvert', 'flyCompress', 'ring', 'callout', 'clickA', 'cursor']) cam.appendChild(document.getElementById(id));
+for (const id of ['exp', 'band', 'menu', 'flyConvert', 'flyCompress', 'ring', 'callout', 'clickA', 'cursor']) cam.appendChild(document.getElementById(id));
 
 // ------------------------------------------------------------------- timing
-// From the voiceover's pauses (v2, take 2, 34.0 s).
+// From the voiceover's pauses (v3: v2 take 2 with the new menu line spliced in, 34.0 s).
 const LINES = [
   [0.05, 3.38, 'Need a photo as a JPEG, or a video small enough to send?'],
   [3.85, 7.82, 'Skip the converter websites full of ads, upload limits and paywalls.'],
   [8.2, 11.06, 'With RightClick Convert, you do it right in your file folder.'],
-  [11.5, 17.03, 'Select your files, right-click, choose RightClick Convert, then Convert, and pick a format.'],
+  [11.4, 16.1, 'Select your files, right-click, choose Convert, and pick a format.'],
   [17.5, 21.88, 'Done. The new files appear next to the originals, with the new type in the name.'],
   [22.36, 26.3, 'Need them smaller? Choose Compress, and fit everything under a size.'],
   [26.68, 29.42, "Convert one file or a thousand, there's no limit."],
@@ -430,16 +426,15 @@ const G = {};
 function geo() {
   if (G.ok) return;
   const mid = (id) => $(id).offsetTop + $(id).offsetHeight / 2;
-  G.rc = mid('miRC'); G.l2conv = mid('f2Convert'); G.l2comp = mid('f2Compress');
+  G.conv = mid('miConv'); G.comp = mid('miComp'); G.row = G.comp - G.conv;
   G.jpg = mid('fJPG'); G.light = mid('fLight'); G.size = mid('fSize');
   G.menuH = $('menu').offsetHeight;
   const [c1x, c1y] = tileCenter(1), [c6x, c6y] = tileCenter(6);
   G.m1 = { x: c1x + 6, y: c1y + 6 };                 // opens below the cursor
   G.m2 = { x: c6x + 6, y: c6y - G.menuH };           // near the bottom: opens above
   for (const m of [G.m1, G.m2]) {
-    m.l2 = { x: m.x + 334, y: m.y + G.rc - G.l2conv };
-    m.conv = { x: m.l2.x + 264, y: m.l2.y + G.l2conv - G.jpg };
-    m.comp = { x: m.l2.x + 264, y: m.l2.y + G.l2comp - G.light };
+    m.conv = { x: m.x + 334, y: m.y + G.conv - G.jpg - G.row };  // shifted up a row to stay clear of the caption
+    m.comp = { x: m.x + 334, y: m.y + G.comp - G.light };
   }
   G.ok = true;
 }
@@ -489,7 +484,7 @@ function render(t) {
   put($('exp'), EX, lerp(1120, EY, eIn) + lerp(0, 30, eOut), eIn * (1 - eOut), lerp(1, 0.94, eOut));
 
   // tiles: the first three selected, new JPGs appearing, then everything selected
-  const selFirst = t >= 12.35 && t < 17.0;
+  const selFirst = t >= 12.35 && t < 16.05;
   const selAll = t >= 22.45 && t < 25.0;
   FILES.forEach((f, i) => {
     const el = $('tile' + i);
@@ -517,38 +512,38 @@ function render(t) {
     put(band, x0, y0, win(t, 11.6, 12.55, 0.12));
   }
 
-  // the menus: [menu, opens, closes, L2 opens, L3 opens, which L3]
+  // the menus: right-click, hover Convert or Compress, its flyout opens, pick
   const runs = [
-    { m: M1, open: 12.9, close: 17.0, l2: 14.35, l3: 15.75, which: 'conv', hotRC: 14.15, hot2: 15.5, hot3: 16.7 },
-    { m: M2, open: 23.0, close: 25.0, l2: 23.65, l3: 24.3, which: 'comp', hotRC: 23.5, hot2: 24.1, hot3: 24.75 },
+    { m: M1, open: 12.9, close: 16.0, l2: 14.4, which: 'conv', hot1: 14.2, hot2: 15.5 },
+    { m: M2, open: 23.0, close: 25.0, l2: 23.75, which: 'comp', hot1: 23.55, hot2: 24.6 },
   ];
   const run = runs.find((r) => t >= r.open - 0.05 && t <= r.close + 0.05);
   if (run) {
     const { m } = run;
     put($('menu'), m.x, m.y + lerp(-8, 0, prog(t, run.open, run.open + 0.25)), win(t, run.open, run.close, 0.12));
-    $('miRC').classList.toggle('hot', t >= run.hotRC);
-    put($('fly2'), m.l2.x, m.l2.y + lerp(-6, 0, prog(t, run.l2, run.l2 + 0.25)), win(t, run.l2, run.close, 0.12));
-    $('f2Convert').classList.toggle('hot', run.which === 'conv' && t >= run.hot2);
-    $('f2Compress').classList.toggle('hot', run.which === 'comp' && t >= run.hot2);
-    const l3 = run.which === 'conv' ? $('flyConvert') : $('flyCompress');
+    $('miConv').classList.toggle('hot', run.which === 'conv' && t >= run.hot1);
+    $('miComp').classList.toggle('hot', run.which === 'comp' && t >= run.hot1);
+    const fly = run.which === 'conv' ? $('flyConvert') : $('flyCompress');
     const other = run.which === 'conv' ? $('flyCompress') : $('flyConvert');
     const pos = run.which === 'conv' ? m.conv : m.comp;
-    put(l3, pos.x, pos.y + lerp(-6, 0, prog(t, run.l3, run.l3 + 0.25)), win(t, run.l3, run.close, 0.12));
+    put(fly, pos.x, pos.y + lerp(-6, 0, prog(t, run.l2, run.l2 + 0.25)), win(t, run.l2, run.close, 0.12));
     put(other, 0, 0, 0);
-    $('fJPG').classList.toggle('hot', run.which === 'conv' && t >= run.hot3);
-    $('fSize').classList.toggle('hot', run.which === 'comp' && t >= run.hot3);
+    $('fJPG').classList.toggle('hot', run.which === 'conv' && t >= run.hot2);
+    $('fSize').classList.toggle('hot', run.which === 'comp' && t >= run.hot2);
   } else {
-    for (const id of ['menu', 'fly2', 'flyConvert', 'flyCompress']) put($(id), 0, 0, 0);
+    for (const id of ['menu', 'flyConvert', 'flyCompress']) put($(id), 0, 0, 0);
   }
 
   // toast
-  const tIn = prog(t, 17.15, 17.55, E.back), tOut = prog(t, 21.5, 21.9, E.in);
-  put($('toast'), 1920 - 560 - 56, lerp(1100, 800, tIn) + lerp(0, 60, tOut), prog(t, 17.15, 17.4) * (1 - tOut));
-  const done = t >= 17.6;
+  const tIn = prog(t, 16.15, 16.55, E.back), tOut = prog(t, 21.5, 21.9, E.in);
+  put($('toast'), 1920 - 560 - 56, lerp(1100, 800, tIn) + lerp(0, 60, tOut), prog(t, 16.15, 16.4) * (1 - tOut));
+  const done = t >= 17.5;
   $('tRing').style.display = done ? 'none' : 'block';
   $('tOk').style.display = done ? 'grid' : 'none';
-  $('tOk').style.transform = `scale(${lerp(0.5, 1, prog(t, 17.6, 17.85, E.back))})`;
-  $('tArc').setAttribute('stroke-dashoffset', 144.5 * (1 - prog(t, 17.2, 17.6, E.inOut)));
+  $('tTitle').textContent = done ? '3 files converted to JPG' : 'Converting 3 files to JPG…';
+  $('toast').querySelector('span').style.opacity = done ? 1 : 0;
+  $('tOk').style.transform = `scale(${lerp(0.5, 1, prog(t, 17.5, 17.75, E.back))})`;
+  $('tArc').setAttribute('stroke-dashoffset', 144.5 * (1 - prog(t, 16.25, 17.5, E.inOut)));
 
   // "new type in the name"
   {
@@ -588,29 +583,27 @@ function render(t) {
   const [cx, cy] = track(t, [
     [10.6, 1500, 900], [11.45, tileXY(0)[0] - 26, tileXY(0)[1] - 22], [11.6, tileXY(0)[0] - 26, tileXY(0)[1] - 22],
     [12.4, tileXY(2)[0] + 170, tileXY(0)[1] + 164], [12.82, M1.x, M1.y],
-    [13.75, M1.x, M1.y], [14.15, M1.x + 150, M1.y + G.rc], [14.55, M1.x + 318, M1.y + G.rc],
-    [15.2, M1.x + 330, M1.y + G.rc], [15.5, M1.l2.x + 120, M1.l2.y + G.l2conv], [15.85, M1.l2.x + 250, M1.l2.y + G.l2conv],
-    [16.3, M1.l2.x + 255, M1.l2.y + G.l2conv], [16.7, M1.conv.x + 90, M1.conv.y + G.jpg],
-    [16.9, M1.conv.x + 90, M1.conv.y + G.jpg], [17.6, 1640, 470],
+    [13.75, M1.x, M1.y], [14.2, M1.x + 150, M1.y + G.conv], [14.6, M1.x + 318, M1.y + G.conv],
+    [14.85, M1.x + 330, M1.y + G.conv], [15.5, M1.conv.x + 90, M1.conv.y + G.jpg],
+    [15.85, M1.conv.x + 90, M1.conv.y + G.jpg], [16.6, 1640, 470],
     [22.3, 1640, 470], [22.85, tileCenter(6)[0], tileCenter(6)[1]], [23.0, M2.x, M2.y + G.menuH],
-    [23.15, M2.x, M2.y + G.menuH], [23.5, M2.x + 150, M2.y + G.rc], [23.75, M2.x + 318, M2.y + G.rc],
-    [24.1, M2.l2.x + 120, M2.l2.y + G.l2comp], [24.3, M2.l2.x + 250, M2.l2.y + G.l2comp],
-    [24.75, M2.comp.x + 120, M2.comp.y + G.size], [24.95, M2.comp.x + 120, M2.comp.y + G.size],
+    [23.15, M2.x, M2.y + G.menuH], [23.55, M2.x + 150, M2.y + G.comp], [23.85, M2.x + 318, M2.y + G.comp],
+    [24.05, M2.x + 330, M2.y + G.comp], [24.6, M2.comp.x + 120, M2.comp.y + G.size], [24.95, M2.comp.x + 120, M2.comp.y + G.size],
     [25.5, 1570, 610], [25.62, 1570, 610], [26.5, 1600, 650],
   ]);
   const curO = win(t, 10.65, 26.55, 0.3);
-  const pressed = [12.82, 16.88, 22.92, 24.93, 25.6].some((at) => t > at && t < at + 0.12);
+  const pressed = [12.82, 15.85, 22.92, 24.93, 25.6].some((at) => t > at && t < at + 0.12);
   put($('cursor'), cx - 3, cy - 2, curO, pressed ? 0.88 : 1);
 
   // click ripples: right-clicks, then left-clicks on JPG / To a size / Compress
-  const clicks = [[12.82, M1.x, M1.y], [16.88, M1.conv.x + 90, M1.conv.y + G.jpg], [22.92, M2.x, M2.y + G.menuH], [24.93, M2.comp.x + 120, M2.comp.y + G.size], [25.6, 1570, 610]];
+  const clicks = [[12.82, M1.x, M1.y], [15.85, M1.conv.x + 90, M1.conv.y + G.jpg], [22.92, M2.x, M2.y + G.menuH], [24.93, M2.comp.x + 120, M2.comp.y + G.size], [25.6, 1570, 610]];
   const c = clicks.find(([at]) => t >= at && t < at + 0.45);
   if (c) put($('clickA'), c[1], c[2], 1 - prog(t, c[0], c[0] + 0.45, E.lin), lerp(0.3, 1.4, prog(t, c[0], c[0] + 0.45)));
   else put($('clickA'), 0, 0, 0);
 
   // camera: [t, focusX, focusY, scale]
   const [fx, fy, cs] = track(t, [
-    [10.9, 960, 540, 1], [11.7, 1207, 600, 1.3], [17.05, 1207, 600, 1.3], [17.8, 1150, 610, 1.24], [21.9, 1150, 610, 1.24],
+    [10.9, 960, 540, 1], [11.7, 1207, 600, 1.3], [16.4, 1207, 600, 1.3], [17.8, 1150, 610, 1.24], [21.9, 1150, 610, 1.24],
     [22.6, 1207, 520, 1.3], [24.95, 1207, 520, 1.3], [25.45, 960, 540, 1],
   ]);
   cam.style.transform = `translate(${960 - fx * cs}px, ${540 - fy * cs}px) scale(${cs})`;
@@ -651,6 +644,6 @@ document.addEventListener('keydown', (e) => {
   requestAnimationFrame(step);
 });
 </script>
-<audio id="vo" src="../voice/v2-take2.mp3" preload="auto"></audio>
+<audio id="vo" src="../voice/v3.wav" preload="auto"></audio>
 </body>
 </html>

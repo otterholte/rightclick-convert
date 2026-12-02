@@ -54,25 +54,29 @@ fn main() -> windows::core::Result<()> {
         println!("title : {}", text(root.GetTitle(items.as_ref())));
         println!("icon  : {}", text(root.GetIcon(items.as_ref())));
         println!("state : {:?}  flags: {:?}", root.GetState(items.as_ref(), false), root.GetFlags());
-        if let Ok(subs) = root.EnumSubCommands() {
+        fn walk(cmd: &IExplorerCommand, items: Option<&IShellItemArray>, depth: usize) {
+            let Ok(subs) = (unsafe { cmd.EnumSubCommands() }) else { return };
             loop {
                 let mut one = [None];
                 let mut got = 0;
-                let _ = subs.Next(&mut one, Some(&mut got));
+                let _ = unsafe { subs.Next(&mut one, Some(&mut got)) };
                 if got == 0 {
                     break;
                 }
                 let sub = one[0].take().unwrap();
-                let sep = sub.GetFlags().unwrap_or(0) & 8 != 0;
-                if sep {
-                    println!("    --------");
+                let flags = unsafe { sub.GetFlags() }.unwrap_or(0);
+                let pad = "    ".repeat(depth);
+                if flags & 8 != 0 {
+                    println!("{pad}--------");
                 } else {
-                    println!("    {}", text(sub.GetTitle(items.as_ref())));
+                    println!("{pad}{}{}", text(unsafe { sub.GetTitle(items) }), if flags & 1 != 0 { "  >" } else { "" });
+                    if flags & 1 != 0 {
+                        walk(&sub, items, depth + 1);
+                    }
                 }
             }
-        } else {
-            println!("    (no flyout: clicking it opens RightClick Convert)");
         }
+        walk(&root, items.as_ref(), 1);
         let _: Option<IBindCtx> = None;
     }
     Ok(())

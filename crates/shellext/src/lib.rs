@@ -119,8 +119,6 @@ enum Action {
     Squeeze(&'static str, &'static str),
     /// Open RightClick Convert to fit the selection under a size.
     ToSize,
-    /// A submenu ("Convert ›", "Compress ›").
-    Menu { label: &'static str, items: Vec<Action> },
     Separator,
 }
 
@@ -135,31 +133,24 @@ fn compress_actions() -> Vec<Action> {
     ]
 }
 
-/// The entries under "RightClick Convert": a Convert submenu with the formats,
-/// a Compress submenu with the strengths, then the extras. With a known
-/// selection the list is exact; with none (Explorer did not say) it falls
-/// back to everything for the file kind.
+/// The flyout of "Convert": the formats, then the extras. Windows 11's menu
+/// draws only one level below an entry, so this list must stay flat. With a
+/// known selection the list is exact; with none (Explorer did not say) it
+/// falls back to everything for the file kind.
 fn actions(kind_hint: Option<Kind>, shape: Option<&Shape>) -> Vec<Action> {
     let kind = match shape {
         Some(s) => s.kind,
         None => kind_hint,
     };
-    let compressible = shape
-        .map(|s| s.compressible)
-        .unwrap_or(matches!(kind, Some(Kind::Image | Kind::Video | Kind::Audio | Kind::Pdf)));
     let mut list: Vec<Action> = Vec::new();
     if let Some(kind) = kind {
         let targets = match shape.and_then(|s| s.single_ext.as_deref()) {
             Some(ext) => targets_for_ext(ext),
             None => targets_for_kind(kind),
         };
-        let formats = targets.into_iter().map(|t| Action::Target { id: t.id, label: t.label }).collect();
-        list.push(Action::Menu { label: "Convert", items: formats });
-    }
-    if compressible {
-        list.push(Action::Menu { label: "Compress", items: compress_actions() });
-    }
-    if let Some(kind) = kind {
+        for t in targets {
+            list.push(Action::Target { id: t.id, label: t.label });
+        }
         if shape.map(|s| s.count > 1).unwrap_or(true) {
             let combine = match kind {
                 Kind::Image => Some("Combine into one PDF"),
@@ -172,8 +163,8 @@ fn actions(kind_hint: Option<Kind>, shape: Option<&Shape>) -> Vec<Action> {
                 list.push(Action::Combine(label));
             }
         }
+        list.push(Action::Separator);
     }
-    list.push(Action::Separator);
     list.push(Action::Options);
     list
 }
@@ -238,7 +229,13 @@ impl Root_Impl {
 impl IExplorerCommand_Impl for Root_Impl {
     fn GetTitle(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        dup(if self.compressing() { "RightClick Compress" } else { "RightClick Convert" })
+        dup(if self.compressing() {
+            "Compress"
+        } else if self.kind.is_none() {
+            "RightClick Convert" // folders: opens the app
+        } else {
+            "Convert"
+        })
     }
     fn GetIcon(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
@@ -308,7 +305,6 @@ impl IExplorerCommand_Impl for Sub_Impl {
             Action::Options => "More options\u{2026}",
             Action::Squeeze(_, label) => label,
             Action::ToSize => "To a specific size\u{2026}",
-            Action::Menu { label, .. } => label,
             Action::Separator => "",
         })
     }
@@ -335,27 +331,14 @@ impl IExplorerCommand_Impl for Sub_Impl {
             Action::Options => launch(&["--open"], &paths),
             Action::Squeeze(command, _) => launch(&["--quick", command], &paths),
             Action::ToSize => launch(&["--open", "--target-size"], &paths),
-            Action::Menu { .. } => Ok(()),
             Action::Separator => Ok(()),
         }
     }
     fn GetFlags(&self) -> windows::core::Result<u32> {
-        Ok(match self.action {
-            Action::Separator => ECF_ISSEPARATOR,
-            Action::Menu { .. } => ECF_HASSUBCOMMANDS,
-            _ => ECF_DEFAULT,
-        })
+        Ok(if matches!(self.action, Action::Separator) { ECF_ISSEPARATOR } else { ECF_DEFAULT })
     }
     fn EnumSubCommands(&self) -> windows::core::Result<IEnumExplorerCommand> {
-        let Action::Menu { items, .. } = &self.action else {
-            return Err(E_NOTIMPL.into());
-        };
-        let commands: Vec<IExplorerCommand> = items
-            .iter()
-            .cloned()
-            .map(|action| Sub { action, seen: self.seen.clone(), _alive: Alive::new() }.into())
-            .collect();
-        Ok(Enum { commands, next: AtomicUsize::new(0), _alive: Alive::new() }.into())
+        Err(E_NOTIMPL.into())
     }
 }
 
