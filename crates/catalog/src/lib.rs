@@ -259,7 +259,7 @@ pub fn guid_string(v: u128) -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-/// Kinds of file that get a "RightClick Compress" entry.
+/// Kinds of file that can be compressed as they are.
 pub const COMPRESS_KINDS: [Kind; 4] = [Kind::Image, Kind::Video, Kind::Audio, Kind::Pdf];
 
 pub fn shell_compress_clsid(kind: Kind) -> u128 {

@@ -3708,14 +3708,14 @@ dependencies = [
 
 [[package]]
 name = "rcc-catalog"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rcc-engine"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "fast_image_resize",
@@ -3743,7 +3743,7 @@ dependencies = [
 
 [[package]]
 name = "rcc-setup"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "tauri-winres",
  "windows",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "rcc-shell"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rcc-catalog",
  "windows",
@@ -3931,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "rightclick-convert"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

@@ -139,6 +139,13 @@ body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", s
 #cursor { width: 34px; height: 44px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); z-index: 50; }
 .click { width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 4px solid #e0571d; z-index: 49; }
 
+/* no limits */
+#limits { width: 760px; padding: 40px 50px 46px; border-radius: 30px; background: #fff; box-shadow: 0 40px 100px rgba(70,30,10,.20), 0 2px 8px rgba(70,30,10,.08); text-align: center; z-index: 40; }
+#limits .lab { font: 600 34px "Segoe UI Variable Display", "Segoe UI", sans-serif; color: #6b5a52; }
+#limits .num { font: 800 150px/1.05 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -0.045em; color: #1f1612; font-variant-numeric: tabular-nums; }
+#limits .num small { font-size: 56px; font-weight: 650; letter-spacing: -0.02em; color: #6b5a52; }
+#limits .chip { margin-top: 18px; display: inline-flex; align-items: center; gap: 14px; padding: 16px 30px; border-radius: 999px; background: #e0571d; color: #fff; font: 700 36px "Segoe UI Variable Display", "Segoe UI", sans-serif; box-shadow: 0 14px 30px rgba(224,87,29,.35); }
+
 /* end card */
 #end { width: 1920px; height: 1080px; display: grid; place-items: center; }
 #endInner { display: flex; flex-direction: column; align-items: center; }
@@ -208,17 +215,21 @@ body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", s
   <div class="mi dim"><span class="gl"></span>Share</div>
   <div class="mi dim"><span class="gl"></span>Copy as path</div>
   <div class="sep"></div>
-  <div class="mi" id="miCompress"><svg class="gl" viewBox="0 0 1024 1024"><use href="#compressIcon"/></svg>RightClick Compress<u>›</u></div>
-  <div class="mi" id="miConvert"><svg class="gl" viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert<u>›</u></div>
+  <div class="mi" id="miRC"><svg class="gl" viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert<u>›</u></div>
   <div class="sep"></div>
   <div class="mi dim"><span class="gl"></span>Show more options</div>
 </div>
-<div id="flyConvert" class="abs menu fly">
-  <div class="mi" id="fJPG">JPG</div><div class="mi">PNG</div><div class="mi">WebP</div><div class="mi">AVIF</div><div class="mi">PDF</div>
+<div id="fly2" class="abs menu fly">
+  <div class="mi" id="f2Convert">Convert<u>›</u></div>
+  <div class="mi" id="f2Compress">Compress<u>›</u></div>
+  <div class="sep"></div><div class="mi dim">Combine into one PDF</div>
   <div class="sep"></div><div class="mi dim">More options…</div>
 </div>
+<div id="flyConvert" class="abs menu fly" style="width:200px">
+  <div class="mi" id="fJPG">JPG</div><div class="mi">PNG</div><div class="mi">WebP</div><div class="mi">AVIF</div><div class="mi">PDF</div>
+</div>
 <div id="flyCompress" class="abs menu fly">
-  <div class="mi">Light</div><div class="mi">Balanced</div><div class="mi">Max</div>
+  <div class="mi" id="fLight">Light</div><div class="mi">Balanced</div><div class="mi">Max</div>
   <div class="sep"></div><div class="mi" id="fSize">To a specific size…</div>
 </div>
 
@@ -242,6 +253,12 @@ body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", s
   </div>
 </div>
 
+<div id="limits" class="abs">
+  <div class="lab">Convert</div>
+  <div class="num"><span id="count">1</span> <small id="unit">file</small></div>
+  <div class="chip" id="nolimit"><svg width="44" height="26" viewBox="0 0 44 26" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round"><path d="M22 13c-4-5-7-8-11-8a8 8 0 0 0 0 16c4 0 7-3 11-8s7-8 11-8a8 8 0 0 1 0 16c-4 0-7-3-11-8z"/></svg>No limits</div>
+</div>
+
 <!-- end card -->
 <div id="end" class="abs"><div id="endInner">
   <svg id="bigLogo" viewBox="0 0 1024 1024">
@@ -257,7 +274,7 @@ body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", s
     </g>
   </svg>
   <div id="word"><span>RightClick&nbsp;</span><span class="o">Convert</span></div>
-  <div id="tag">Free · Your files never leave your computer</div>
+  <div id="tag">Free · No limits · Your files never leave your computer</div>
   <div id="url">otterholte.github.io/rightclick-convert</div>
 </div></div>
 
@@ -356,19 +373,21 @@ FILES.forEach((f, i) => {
 const cam = document.createElement('div');
 cam.id = 'cam'; cam.className = 'abs'; cam.style.transformOrigin = '0 0';
 document.body.insertBefore(cam, document.getElementById('toast'));
-for (const id of ['exp', 'band', 'menu', 'flyConvert', 'flyCompress', 'ring', 'callout', 'clickA', 'cursor']) cam.appendChild(document.getElementById(id));
+for (const id of ['exp', 'band', 'menu', 'fly2', 'flyConvert', 'flyCompress', 'ring', 'callout', 'clickA', 'cursor']) cam.appendChild(document.getElementById(id));
 
 // ------------------------------------------------------------------- timing
-// From the voiceover's pauses (take 1, 29.4 s).
+// From the voiceover's pauses (v2, take 2, 34.0 s).
 const LINES = [
-  [0.05, 3.42, 'Need a photo as a JPG, or a video small enough to send?'],
-  [3.86, 7.82, 'Skip the converter websites full of ads, upload limits and paywalls.'],
-  [8.26, 10.82, 'With RightClick Convert, you do it right in your folder.'],
-  [11.3, 15.64, 'Select your files, right-click, choose RightClick Convert, and pick a format.'],
-  [16.15, 20.42, 'Done. The new files appear next to the originals, with the new type in the name.'],
-  [20.86, 24.88, 'Need them smaller? RightClick Compress can fit everything under a size.'],
+  [0.05, 3.38, 'Need a photo as a JPEG, or a video small enough to send?'],
+  [3.85, 7.82, 'Skip the converter websites full of ads, upload limits and paywalls.'],
+  [8.2, 11.06, 'With RightClick Convert, you do it right in your file folder.'],
+  [11.5, 17.03, 'Select your files, right-click, choose RightClick Convert, then Convert, and pick a format.'],
+  [17.5, 21.88, 'Done. The new files appear next to the originals, with the new type in the name.'],
+  [22.36, 26.3, 'Need them smaller? Choose Compress, and fit everything under a size.'],
+  [26.68, 29.42, "Convert one file or a thousand, there's no limit."],
 ];
-const DURATION = 31.0;
+const DURATION = 35.5;
+const END0 = 29.7;   // the end card starts here
 
 // ------------------------------------------------------------------ helpers
 const $ = (id) => document.getElementById(id);
@@ -389,32 +408,47 @@ function put(el, x, y, o = 1, s = 1, extra = '') {
   el.style.opacity = o;
   el.style.visibility = o <= 0.001 ? 'hidden' : 'visible';
 }
-/** Keyframed point path: [[t, x, y], ...], eased between keys. */
+/** Keyframed values: [[t, a, b, c...], ...], eased between keys. */
 function track(t, keys) {
-  if (t <= keys[0][0]) return [keys[0][1], keys[0][2]];
+  if (t <= keys[0][0]) return keys[0].slice(1);
   for (let i = 1; i < keys.length; i++) {
-    const [t1, x1, y1] = keys[i];
-    if (t <= t1) {
-      const [t0, x0, y0] = keys[i - 1];
-      const k = E.inOut(clamp((t - t0) / (t1 - t0)));
-      return [lerp(x0, x1, k), lerp(y0, y1, k)];
+    if (t <= keys[i][0]) {
+      const k = E.inOut(clamp((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])));
+      return keys[i].slice(1).map((v, j) => lerp(keys[i - 1][j + 1], v, k));
     }
   }
-  const last = keys[keys.length - 1];
-  return [last[1], last[2]];
+  return keys[keys.length - 1].slice(1);
 }
 
-// Explorer geometry on screen.
+// Explorer geometry on screen (camera space).
 const EX = 310, EY = 140;
 const tileXY = (i) => [EX + GX + (i % 5) * STEPX, EY + GY + Math.floor(i / 5) * STEPY];
 const tileCenter = (i) => { const [x, y] = tileXY(i); return [x + 92, y + 70]; };
-const MENU1 = { x: 0, y: 0 }, MENU2 = { x: 0, y: 0 };
-{ const [x, y] = tileCenter(1); MENU1.x = x + 6; MENU1.y = y + 6; }
-{ const [x, y] = tileCenter(8); MENU2.x = x + 6; MENU2.y = y - 330; }
-const ITEM_Y = { compress: 62 + 4 * 44 + 9, convert: 62 + 5 * 44 + 9 }; // centre offsets inside the menu
+
+// Menu geometry, measured once the page has laid out.
+const G = {};
+function geo() {
+  if (G.ok) return;
+  const mid = (id) => $(id).offsetTop + $(id).offsetHeight / 2;
+  G.rc = mid('miRC'); G.l2conv = mid('f2Convert'); G.l2comp = mid('f2Compress');
+  G.jpg = mid('fJPG'); G.light = mid('fLight'); G.size = mid('fSize');
+  G.menuH = $('menu').offsetHeight;
+  const [c1x, c1y] = tileCenter(1), [c6x, c6y] = tileCenter(6);
+  G.m1 = { x: c1x + 6, y: c1y + 6 };                 // opens below the cursor
+  G.m2 = { x: c6x + 6, y: c6y - G.menuH };           // near the bottom: opens above
+  for (const m of [G.m1, G.m2]) {
+    m.l2 = { x: m.x + 334, y: m.y + G.rc - G.l2conv };
+    m.conv = { x: m.l2.x + 264, y: m.l2.y + G.l2conv - G.jpg };
+    m.comp = { x: m.l2.x + 264, y: m.l2.y + G.l2comp - G.light };
+  }
+  G.ok = true;
+}
 
 // --------------------------------------------------------------------- frame
 function render(t) {
+  geo();
+  const M1 = G.m1, M2 = G.m2;
+
   // background drift
   put($('bg1'), -260 + Math.sin(t * 0.25) * 40, -380 + Math.cos(t * 0.2) * 30);
   put($('bg2'), 1180 + Math.cos(t * 0.22) * 40, 420 + Math.sin(t * 0.18) * 30);
@@ -425,12 +459,11 @@ function render(t) {
   $('cap').style.opacity = line ? win(t, line[0] - 0.15, line[1] + 0.25, 0.15) : 0;
 
   // corner brand: from "With RightClick Convert" until the end card
-  const brandO = win(t, 8.3, 25.3, 0.4);
-  put($('brand'), 0, lerp(-14, 0, prog(t, 8.3, 8.8)), brandO);
+  put($('brand'), 0, lerp(-14, 0, prog(t, 8.3, 8.8)), win(t, 8.3, END0 - 0.2, 0.4));
 
   // ---- beat 1: two problems
   const out1 = prog(t, 3.5, 3.95, E.in);
-  put($('cardA'), 380 + lerp(0, -120, out1), lerp(330, 250, prog(t, 0.15, 0.8, E.back)) , prog(t, 0.15, 0.55) * (1 - out1), lerp(0.94, 1, prog(t, 0.15, 0.8)));
+  put($('cardA'), 380 + lerp(0, -120, out1), lerp(330, 250, prog(t, 0.15, 0.8, E.back)), prog(t, 0.15, 0.55) * (1 - out1), lerp(0.94, 1, prog(t, 0.15, 0.8)));
   put($('cardB'), 1070 + lerp(0, 120, out1), lerp(330, 250, prog(t, 1.75, 2.4, E.back)), prog(t, 1.75, 2.15) * (1 - out1), lerp(0.94, 1, prog(t, 1.75, 2.4)));
   for (const [id, at] of [['cardA', 0.9], ['cardB', 2.5]]) {
     const err = $(id).querySelector('.err');
@@ -449,21 +482,20 @@ function render(t) {
   const pw = prog(t, 6.25, 6.7, E.back);
   put($('shade'), bx, by, prog(t, 6.2, 6.5) * (1 - bOut), bs);
   put($('paywall'), bx + 340, by + 170 + lerp(40, 0, pw), prog(t, 6.25, 6.55) * (1 - bOut), lerp(0.9, 1, pw) * bs);
-  const no = prog(t, 7.0, 7.35, E.back);
-  put($('nope'), bx, by, prog(t, 7.0, 7.2) * (1 - bOut), lerp(1.3, 1, no) * bs);
+  put($('nope'), bx, by, prog(t, 7.0, 7.2) * (1 - bOut), lerp(1.3, 1, prog(t, 7.0, 7.35, E.back)) * bs);
 
-  // ---- beats 3-6: explorer
-  const eIn = prog(t, 8.2, 8.85, E.out), eOut = prog(t, 25.1, 25.6, E.in);
+  // ---- beats 3-7: the folder
+  const eIn = prog(t, 8.2, 8.85, E.out), eOut = prog(t, END0 - 0.35, END0 + 0.1, E.in);
   put($('exp'), EX, lerp(1120, EY, eIn) + lerp(0, 30, eOut), eIn * (1 - eOut), lerp(1, 0.94, eOut));
 
-  // tiles: selection, then new JPGs appearing
-  const selFirst = t >= 12.1 && t < 15.75;
-  const selAll = t >= 21.05 && t < 23.45;
+  // tiles: the first three selected, new JPGs appearing, then everything selected
+  const selFirst = t >= 12.35 && t < 17.0;
+  const selAll = t >= 22.45 && t < 25.0;
   FILES.forEach((f, i) => {
     const el = $('tile' + i);
     let o = 1, s = 1;
     if (f.made !== undefined) {
-      const at = 16.35 + f.made * 0.22;
+      const at = 17.75 + f.made * 0.2;
       o = prog(t, at, at + 0.3);
       s = lerp(0.7, 1, prog(t, at, at + 0.45, E.back));
     }
@@ -471,121 +503,140 @@ function render(t) {
     el.style.transform = `scale(${s})`;
     el.classList.toggle('sel', (selFirst && i < 3) || (selAll && o > 0.5));
   });
-  $('status').textContent = t >= 16.4 ? '10 items' + (selAll ? ' · 10 items selected' : '') : '7 items' + (selFirst ? ' · 3 items selected' : '');
+  $('status').textContent = t >= 17.8 ? '10 items' + (selAll ? ' · 10 items selected' : '') : '7 items' + (selFirst ? ' · 3 items selected' : '');
 
-  // rubber band for "select your files"
+  // rubber band: "select your files"
   {
     const [ax, ay] = tileXY(0);
-    const k = prog(t, 11.45, 12.25, E.inOut);
+    const k = prog(t, 11.6, 12.4, E.inOut);
     const x0 = ax - 26, y0 = ay - 22;
     const x1 = lerp(x0, tileXY(2)[0] + 196, k), y1 = lerp(y0, ay + 186, k);
     const band = $('band');
     band.style.width = Math.max(0, x1 - x0) + 'px';
     band.style.height = Math.max(0, y1 - y0) + 'px';
-    put(band, x0, y0, win(t, 11.45, 12.45, 0.12));
+    put(band, x0, y0, win(t, 11.6, 12.55, 0.12));
   }
 
-  // menu 1: convert
-  const m1 = win(t, 12.7, 15.55, 0.12);
-  put($('menu'), 0, 0, 0);
-  let menuShown = false;
-  if (t >= 12.6 && t <= 15.6) {
-    menuShown = true;
-    put($('menu'), MENU1.x, MENU1.y + lerp(-8, 0, prog(t, 12.7, 12.95)), m1);
-    $('miConvert').classList.toggle('hot', t >= 13.85);
-    $('miCompress').classList.remove('hot');
+  // the menus: [menu, opens, closes, L2 opens, L3 opens, which L3]
+  const runs = [
+    { m: M1, open: 12.9, close: 17.0, l2: 14.35, l3: 15.75, which: 'conv', hotRC: 14.15, hot2: 15.5, hot3: 16.7 },
+    { m: M2, open: 23.0, close: 25.0, l2: 23.65, l3: 24.3, which: 'comp', hotRC: 23.5, hot2: 24.1, hot3: 24.75 },
+  ];
+  const run = runs.find((r) => t >= r.open - 0.05 && t <= r.close + 0.05);
+  if (run) {
+    const { m } = run;
+    put($('menu'), m.x, m.y + lerp(-8, 0, prog(t, run.open, run.open + 0.25)), win(t, run.open, run.close, 0.12));
+    $('miRC').classList.toggle('hot', t >= run.hotRC);
+    put($('fly2'), m.l2.x, m.l2.y + lerp(-6, 0, prog(t, run.l2, run.l2 + 0.25)), win(t, run.l2, run.close, 0.12));
+    $('f2Convert').classList.toggle('hot', run.which === 'conv' && t >= run.hot2);
+    $('f2Compress').classList.toggle('hot', run.which === 'comp' && t >= run.hot2);
+    const l3 = run.which === 'conv' ? $('flyConvert') : $('flyCompress');
+    const other = run.which === 'conv' ? $('flyCompress') : $('flyConvert');
+    const pos = run.which === 'conv' ? m.conv : m.comp;
+    put(l3, pos.x, pos.y + lerp(-6, 0, prog(t, run.l3, run.l3 + 0.25)), win(t, run.l3, run.close, 0.12));
+    put(other, 0, 0, 0);
+    $('fJPG').classList.toggle('hot', run.which === 'conv' && t >= run.hot3);
+    $('fSize').classList.toggle('hot', run.which === 'comp' && t >= run.hot3);
+  } else {
+    for (const id of ['menu', 'fly2', 'flyConvert', 'flyCompress']) put($(id), 0, 0, 0);
   }
-  const f1 = win(t, 14.05, 15.55, 0.12);
-  put($('flyConvert'), MENU1.x + 336, MENU1.y + ITEM_Y.convert - 30 + lerp(-6, 0, prog(t, 14.05, 14.3)), f1);
-  $('fJPG').classList.toggle('hot', t >= 15.05);
-
-  // menu 2: compress
-  if (t >= 21.5 && t <= 23.5) {
-    menuShown = true;
-    put($('menu'), MENU2.x, MENU2.y + lerp(-8, 0, prog(t, 21.6, 21.85)), win(t, 21.6, 23.45, 0.12));
-    $('miCompress').classList.toggle('hot', t >= 22.25);
-    $('miConvert').classList.remove('hot');
-  }
-  put($('flyCompress'), MENU2.x + 336, MENU2.y + ITEM_Y.compress - 30 + lerp(-6, 0, prog(t, 22.45, 22.7)), win(t, 22.45, 23.45, 0.12));
-  $('fSize').classList.toggle('hot', t >= 22.95);
 
   // toast
-  const tIn = prog(t, 15.75, 16.15, E.back), tOut = prog(t, 19.9, 20.3, E.in);
-  put($('toast'), 1920 - 560 - 56, lerp(1100, 800, tIn) + lerp(0, 60, tOut), prog(t, 15.75, 16.0) * (1 - tOut));
-  const done = t >= 16.2;
+  const tIn = prog(t, 17.15, 17.55, E.back), tOut = prog(t, 21.5, 21.9, E.in);
+  put($('toast'), 1920 - 560 - 56, lerp(1100, 800, tIn) + lerp(0, 60, tOut), prog(t, 17.15, 17.4) * (1 - tOut));
+  const done = t >= 17.6;
   $('tRing').style.display = done ? 'none' : 'block';
   $('tOk').style.display = done ? 'grid' : 'none';
-  $('tOk').style.transform = `scale(${lerp(0.5, 1, prog(t, 16.2, 16.45, E.back))})`;
-  $('tArc').setAttribute('stroke-dashoffset', 144.5 * (1 - prog(t, 15.8, 16.2, E.inOut)));
+  $('tOk').style.transform = `scale(${lerp(0.5, 1, prog(t, 17.6, 17.85, E.back))})`;
+  $('tArc').setAttribute('stroke-dashoffset', 144.5 * (1 - prog(t, 17.2, 17.6, E.inOut)));
 
   // "new type in the name"
   {
     const [x, y] = tileXY(7);
-    const k = win(t, 18.35, 20.45, 0.25);
-    put($('ring'), x + 100, y + 140, k, lerp(1.25, 1, prog(t, 18.35, 18.7, E.back)));
+    const k = win(t, 19.6, 21.9, 0.25);
+    put($('ring'), x + 100, y + 140, k, lerp(1.25, 1, prog(t, 19.6, 19.95, E.back)));
     put($('callout'), x + 60, y + 204, k, 1);
   }
 
   // compress-to-size window
-  const aIn = prog(t, 23.45, 23.95, E.out), aOut = prog(t, 25.1, 25.55, E.in);
+  const aIn = prog(t, 25.0, 25.45, E.out), aOut = prog(t, 26.55, 26.9, E.in);
   put($('app'), lerp(1960, 1290, aIn), 300 + lerp(0, 30, aOut), aIn * (1 - aOut));
-  const run = prog(t, 24.05, 24.75, E.inOut);
-  $('goBar').style.width = (run * 100) + '%';
-  $('goText').textContent = t < 24.05 ? 'Compress 10 files' : t < 24.75 ? 'Compressing… ' + Math.round(run * 100) + '%' : 'Show in folder';
-  $('fits').style.opacity = prog(t, 24.8, 25.0);
-  $('fits').style.transform = `translateY(${lerp(10, 0, prog(t, 24.8, 25.1, E.back))}px)`;
+  const prg = prog(t, 25.65, 26.3, E.inOut);
+  $('goBar').style.width = (prg * 100) + '%';
+  $('goText').textContent = t < 25.65 ? 'Compress 10 files' : t < 26.3 ? 'Compressing… ' + Math.round(prg * 100) + '%' : 'Show in folder';
+  $('fits').style.opacity = prog(t, 26.3, 26.45);
+  $('fits').style.transform = `translateY(${lerp(10, 0, prog(t, 26.3, 26.55, E.back))}px)`;
+
+  // "one file or a thousand, there's no limit"
+  {
+    const k = win(t, 26.8, END0 - 0.15, 0.3);
+    const pop = prog(t, 26.8, 27.25, E.back);
+    put($('limits'), 580, lerp(330, 290, pop), k, lerp(0.92, 1, pop));
+    const n = Math.round(lerp(1, 1000, prog(t, 27.1, 28.35, E.inOut)));
+    $('count').textContent = n.toLocaleString('en-US');
+    $('unit').textContent = n === 1 ? 'file' : 'files';
+    const chip = prog(t, 28.75, 29.1, E.back);
+    $('nolimit').style.opacity = prog(t, 28.75, 28.95);
+    $('nolimit').style.transform = `scale(${lerp(0.6, 1, chip)})`;
+    // the folder steps back while the card is up
+    const dim = win(t, 26.8, END0, 0.3);
+    cam.style.filter = dim > 0.01 ? `blur(${(dim * 7).toFixed(2)}px)` : 'none';
+    cam.style.opacity = 1 - dim * 0.45;
+  }
 
   // cursor
   const [cx, cy] = track(t, [
-    [10.6, 1500, 900], [11.3, tileXY(0)[0] - 26, tileXY(0)[1] - 22], [11.45, tileXY(0)[0] - 26, tileXY(0)[1] - 22],
-    [12.25, tileXY(2)[0] + 170, tileXY(0)[1] + 164], [12.6, MENU1.x, MENU1.y], [13.45, MENU1.x, MENU1.y],
-    [13.85, MENU1.x + 120, MENU1.y + ITEM_Y.convert], [14.4, MENU1.x + 300, MENU1.y + ITEM_Y.convert],
-    [14.95, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8], [15.3, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8],
-    [16.3, 1640, 470], [20.5, 1640, 470], [21.0, tileCenter(8)[0], tileCenter(8)[1]], [21.5, MENU2.x, MENU2.y + 330],
-    [21.6, MENU2.x, MENU2.y], [22.25, MENU2.x + 120, MENU2.y + ITEM_Y.compress], [22.6, MENU2.x + 300, MENU2.y + ITEM_Y.compress],
-    [22.95, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22], [23.3, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22],
-    [24.0, 1580, 610], [25.2, 1600, 640],
+    [10.6, 1500, 900], [11.45, tileXY(0)[0] - 26, tileXY(0)[1] - 22], [11.6, tileXY(0)[0] - 26, tileXY(0)[1] - 22],
+    [12.4, tileXY(2)[0] + 170, tileXY(0)[1] + 164], [12.82, M1.x, M1.y],
+    [13.75, M1.x, M1.y], [14.15, M1.x + 150, M1.y + G.rc], [14.55, M1.x + 318, M1.y + G.rc],
+    [15.2, M1.x + 330, M1.y + G.rc], [15.5, M1.l2.x + 120, M1.l2.y + G.l2conv], [15.85, M1.l2.x + 250, M1.l2.y + G.l2conv],
+    [16.3, M1.l2.x + 255, M1.l2.y + G.l2conv], [16.7, M1.conv.x + 90, M1.conv.y + G.jpg],
+    [16.9, M1.conv.x + 90, M1.conv.y + G.jpg], [17.6, 1640, 470],
+    [22.3, 1640, 470], [22.85, tileCenter(6)[0], tileCenter(6)[1]], [23.0, M2.x, M2.y + G.menuH],
+    [23.15, M2.x, M2.y + G.menuH], [23.5, M2.x + 150, M2.y + G.rc], [23.75, M2.x + 318, M2.y + G.rc],
+    [24.1, M2.l2.x + 120, M2.l2.y + G.l2comp], [24.3, M2.l2.x + 250, M2.l2.y + G.l2comp],
+    [24.75, M2.comp.x + 120, M2.comp.y + G.size], [24.95, M2.comp.x + 120, M2.comp.y + G.size],
+    [25.5, 1570, 610], [25.62, 1570, 610], [26.5, 1600, 650],
   ]);
-  const curO = win(t, 10.65, 25.2, 0.3);
-  put($('cursor'), cx - 3, cy - 2, curO, (t > 12.55 && t < 12.68) || (t > 15.3 && t < 15.42) || (t > 21.5 && t < 21.63) || (t > 23.28 && t < 23.4) || (t > 23.98 && t < 24.1) ? 0.88 : 1);
+  const curO = win(t, 10.65, 26.55, 0.3);
+  const pressed = [12.82, 16.88, 22.92, 24.93, 25.6].some((at) => t > at && t < at + 0.12);
+  put($('cursor'), cx - 3, cy - 2, curO, pressed ? 0.88 : 1);
 
   // click ripples: right-clicks, then left-clicks on JPG / To a size / Compress
-  const clicks = [[12.58, MENU1.x, MENU1.y], [15.32, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8], [21.52, MENU2.x, MENU2.y + 330], [23.3, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22], [24.0, 1580, 610]];
+  const clicks = [[12.82, M1.x, M1.y], [16.88, M1.conv.x + 90, M1.conv.y + G.jpg], [22.92, M2.x, M2.y + G.menuH], [24.93, M2.comp.x + 120, M2.comp.y + G.size], [25.6, 1570, 610]];
   const c = clicks.find(([at]) => t >= at && t < at + 0.45);
   if (c) put($('clickA'), c[1], c[2], 1 - prog(t, c[0], c[0] + 0.45, E.lin), lerp(0.3, 1.4, prog(t, c[0], c[0] + 0.45)));
   else put($('clickA'), 0, 0, 0);
-  if (!menuShown) put($('menu'), 0, 0, 0);
 
-  // camera: [t, focusX, focusY] and [t, scale]
-  const [fx, fy] = track(t, [[10.9, 960, 540], [11.7, 1065, 690], [15.7, 1065, 690], [16.5, 1150, 610], [20.45, 1150, 610], [21.2, 1200, 560], [23.35, 1200, 560], [24.0, 960, 540]]);
-  const [cs] = track(t, [[10.9, 1, 0], [11.7, 1.32, 0], [15.7, 1.32, 0], [16.5, 1.24, 0], [20.45, 1.24, 0], [21.2, 1.12, 0], [23.35, 1.12, 0], [24.0, 1, 0]]);
+  // camera: [t, focusX, focusY, scale]
+  const [fx, fy, cs] = track(t, [
+    [10.9, 960, 540, 1], [11.7, 1207, 600, 1.3], [17.05, 1207, 600, 1.3], [17.8, 1150, 610, 1.24], [21.9, 1150, 610, 1.24],
+    [22.6, 1207, 520, 1.3], [24.95, 1207, 520, 1.3], [25.45, 960, 540, 1],
+  ]);
   cam.style.transform = `translate(${960 - fx * cs}px, ${540 - fy * cs}px) scale(${cs})`;
 
   // ---- end card: the logo assembles itself, part by part
-  const endO = prog(t, 25.4, 25.8);
-  put($('end'), 0, 0, endO);
-  const tileK = prog(t, 25.45, 26.0, E.back);
+  const T = (d) => END0 + d;
+  put($('end'), 0, 0, prog(t, T(-0.25), T(0.15)));
+  const tileK = prog(t, T(0), T(0.55), E.back);
   $('lgTile').setAttribute('transform', `translate(512 512) scale(${lerp(0.2, 1, tileK)}) rotate(${lerp(-18, 0, tileK)}) translate(-512 -512)`);
-  $('lgTile').setAttribute('opacity', prog(t, 25.45, 25.7));
-  const mk = prog(t, 25.75, 26.25, E.back);
-  const press = Math.sin(clamp((t - 26.35) / 0.22) * Math.PI);
+  $('lgTile').setAttribute('opacity', prog(t, T(0), T(0.25)));
+  const mk = prog(t, T(0.3), T(0.8), E.back);
+  const press = Math.sin(clamp((t - T(0.9)) / 0.22) * Math.PI);
   $('lgMouse').setAttribute('transform', `translate(0 ${lerp(140, 0, mk) + press * 10}) translate(490 540) scale(${1 - press * 0.035}) translate(-490 -540)`);
-  $('lgMouse').setAttribute('opacity', prog(t, 25.75, 26.0));
-  $('lgBtn').setAttribute('opacity', 0.35 + 0.65 * prog(t, 26.3, 26.45));
-  $('lgR1').setAttribute('stroke-dashoffset', 1 - prog(t, 26.45, 26.75));
-  $('lgR2').setAttribute('stroke-dashoffset', 1 - prog(t, 26.6, 26.95));
-  const wk = prog(t, 26.0, 26.6, E.out);
+  $('lgMouse').setAttribute('opacity', prog(t, T(0.3), T(0.55)));
+  $('lgBtn').setAttribute('opacity', 0.35 + 0.65 * prog(t, T(0.85), T(1.0)));
+  $('lgR1').setAttribute('stroke-dashoffset', 1 - prog(t, T(1.0), T(1.3)));
+  $('lgR2').setAttribute('stroke-dashoffset', 1 - prog(t, T(1.15), T(1.5)));
   const spans = $('word').children;
-  spans[0].style.transform = `translateY(${lerp(110, 0, wk)}px)`;
-  spans[1].style.transform = `translateY(${lerp(110, 0, prog(t, 26.12, 26.72, E.out))}px)`;
-  $('word').style.opacity = prog(t, 26.0, 26.3);
-  put($('tag'), 0, lerp(16, 0, prog(t, 26.75, 27.2)), prog(t, 26.75, 27.1));
-  put($('url'), 0, lerp(16, 0, prog(t, 27.6, 28.0)), prog(t, 27.6, 27.9));
-  const endScale = lerp(1, 1.03, prog(t, 26.0, DURATION, E.lin));
-  $('endInner').style.transform = `scale(${endScale})`;
-  // gentle idle: ripples breathe once more near the end
-  const again = prog(t, 28.6, 29.2, E.inOut);
-  if (t > 28.6) { $('lgR1').setAttribute('stroke-opacity', 1 - 0.5 * Math.sin(again * Math.PI)); }
+  spans[0].style.transform = `translateY(${lerp(110, 0, prog(t, T(0.4), T(1.0)))}px)`;
+  spans[1].style.transform = `translateY(${lerp(110, 0, prog(t, T(0.52), T(1.12)))}px)`;
+  $('word').style.opacity = prog(t, T(0.4), T(0.7));
+  put($('tag'), 0, lerp(16, 0, prog(t, 31.15, 31.6)), prog(t, 31.15, 31.5));
+  put($('url'), 0, lerp(16, 0, prog(t, 32.3, 32.7)), prog(t, 32.3, 32.6));
+  $('endInner').style.transform = `scale(${lerp(1, 1.03, prog(t, T(0.4), DURATION, E.lin))})`;
+  const again = prog(t, 33.4, 34.0, E.inOut);
+  $('lgR1').setAttribute('stroke-opacity', t > 33.4 ? 1 - 0.5 * Math.sin(again * Math.PI) : 1);
 }
 
 render(0);
@@ -600,6 +651,6 @@ document.addEventListener('keydown', (e) => {
   requestAnimationFrame(step);
 });
 </script>
-<audio id="vo" src="../voice/take1.mp3" preload="auto"></audio>
+<audio id="vo" src="../voice/v2-take2.mp3" preload="auto"></audio>
 </body>
 </html>

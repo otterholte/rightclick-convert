@@ -38,42 +38,55 @@ fn classic_installed() -> bool {
 struct Item {
     key: String,
     label: String,
+    /// What to run. Empty for a submenu.
     args: String,
     separator_before: bool,
+    /// A submenu ("Convert ›", "Compress ›").
+    children: Vec<Item>,
 }
 
+fn item(key: &str, label: &str, args: &str, separator_before: bool) -> Item {
+    Item { key: key.into(), label: label.into(), args: args.into(), separator_before, children: Vec::new() }
+}
+
+fn submenu(key: &str, label: &str, children: Vec<Item>) -> Item {
+    Item { key: key.into(), label: label.into(), args: String::new(), separator_before: false, children }
+}
+
+/// Under "RightClick Convert": Convert ›, Compress ›, then the extras.
 fn items_for(ext: &str, kind: Kind) -> Vec<Item> {
-    let mut items = Vec::new();
-    for (i, t) in targets_for_ext(ext).into_iter().enumerate() {
-        items.push(Item {
-            key: format!("{:02}{}", 10 + i, t.id),
-            label: t.label.to_string(),
-            args: format!("--quick {}", t.id),
-            separator_before: false,
-        });
+    let mut targets = targets_for_ext(ext);
+    // Windows' classic cascading menu shows at most 16 entries in total and
+    // silently drops the rest. Make room by leaving out the least-used
+    // formats; they are still in the app under "More options…".
+    let others = 1 + if compress_target(ext).is_some() { 1 + compress_items().len() } else { 0 }
+        + usize::from(matches!(kind, Kind::Image | Kind::Pdf | Kind::Audio)) + 1;
+    for rare in ["ico", "tiff", "bmp", "gif"] {
+        if targets.len() + others <= 16 {
+            break;
+        }
+        targets.retain(|t| t.id != rare);
     }
-    let mut first_extra = true;
-    let mut extra = |key: &str, label: &str, args: &str, items: &mut Vec<Item>| {
-        items.push(Item { key: key.into(), label: label.into(), args: args.into(), separator_before: first_extra });
-        first_extra = false;
-    };
+    let formats: Vec<Item> = targets
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| item(&format!("{:02}{}", 10 + i, t.id), t.label, &format!("--quick {}", t.id), false))
+        .collect();
+    let mut items = vec![submenu("10convert", "Convert", formats)];
+    if compress_target(ext).is_some() {
+        items.push(submenu("20compress", "Compress", compress_items()));
+    }
     match kind {
-        Kind::Image => extra("60combine", "Combine into one PDF", "--quick combine", &mut items),
-        Kind::Pdf => extra("60combine", "Merge into one PDF", "--quick combine", &mut items),
-        Kind::Audio => extra("60combine", "Join into one track", "--quick combine", &mut items),
+        Kind::Image => items.push(item("60combine", "Combine into one PDF", "--quick combine", true)),
+        Kind::Pdf => items.push(item("60combine", "Merge into one PDF", "--quick combine", true)),
+        Kind::Audio => items.push(item("60combine", "Join into one track", "--quick combine", true)),
         _ => {}
     }
-    items.push(Item { key: "90options".into(), label: "More options…".into(), args: "--open".into(), separator_before: true });
+    items.push(item("90options", "More options…", "--open", true));
     items
 }
 
 fn compress_items() -> Vec<Item> {
-    let item = |key: &str, label: &str, args: &str, sep: bool| Item {
-        key: key.into(),
-        label: label.into(),
-        args: args.into(),
-        separator_before: sep,
-    };
     vec![
         item("10light", "Light", "--quick compress-light", false),
         item("20balanced", "Balanced", "--quick compress", false),
@@ -108,15 +121,25 @@ fn write_menu(hkcu: &RegKey, path: &str, title: &str, icon: &str, items: Vec<Ite
     key.set_value("Icon", &icon)?;
     key.set_value("SubCommands", &"")?;
     key.set_value("MultiSelectModel", &"Player")?;
+    write_items(hkcu, path, items, exe)
+}
+
+fn write_items(hkcu: &RegKey, path: &str, items: Vec<Item>, exe: &str) -> Result<()> {
     for item in items {
-        let (k, _) = hkcu.create_subkey(format!("{path}\\shell\\{}", item.key))?;
+        let here = format!("{path}\\shell\\{}", item.key);
+        let (k, _) = hkcu.create_subkey(&here)?;
         k.set_value("MUIVerb", &item.label)?;
         k.set_value("MultiSelectModel", &"Player")?;
         if item.separator_before {
             k.set_value("CommandFlags", &0x20u32)?;
         }
-        let (c, _) = hkcu.create_subkey(format!("{path}\\shell\\{}\\command", item.key))?;
-        c.set_value("", &format!("\"{exe}\" {} \"%1\"", item.args))?;
+        if item.children.is_empty() {
+            let (c, _) = hkcu.create_subkey(format!("{here}\\command"))?;
+            c.set_value("", &format!("\"{exe}\" {} \"%1\"", item.args))?;
+        } else {
+            k.set_value("SubCommands", &"")?;
+            write_items(hkcu, &here, item.children, exe)?;
+        }
     }
     Ok(())
 }
@@ -126,13 +149,10 @@ fn install_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exe = exe();
     write_icons();
-    let squeeze_icon = install_dir().join("compress.ico").to_string_lossy().to_string();
     for (ext, kind) in all_exts() {
         write_menu(&hkcu, &base(ext), "RightClick Convert", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
+        // Compress now lives inside RightClick Convert; drop the old entry.
         let _ = hkcu.delete_subkey_all(compress_base(ext));
-        if compress_target(ext).is_some() {
-            write_menu(&hkcu, &compress_base(ext), "RightClick Compress", &squeeze_icon, compress_items(), &exe)?;
-        }
     }
     // Folders: open RightClick Convert with everything inside.
     let dir = format!("Software\\Classes\\Directory\\shell\\{VERB}");
@@ -250,13 +270,8 @@ fn manifest() -> String {
     }
     let mut types = String::new();
     for (ext, kind) in all_exts() {
-        let squeeze = if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
-            format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
-        } else {
-            String::new()
-        };
         types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
             guid_string(shell_clsid(Some(kind)))
         ));
     }

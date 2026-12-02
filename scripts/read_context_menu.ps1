@@ -50,11 +50,13 @@ public static class ShellMenu {
     static void Dump(IntPtr menu, int depth, List<string> lines, IContextMenu2 cm2) {
         int n = GetMenuItemCount(menu);
         for (int i = 0; i < n; i++) {
+            // For a submenu, GetMenuState puts the item count in the high byte,
+            // which can look like the separator flag: check for a submenu first.
+            IntPtr sub = GetSubMenu(menu, i);
             uint state = GetMenuState(menu, (uint)i, MF_BYPOSITION);
-            if ((state & MF_SEPARATOR) != 0) { lines.Add(new string(' ', depth * 4) + "--------"); continue; }
+            if (sub == IntPtr.Zero && (state & MF_SEPARATOR) != 0) { lines.Add(new string(' ', depth * 4) + "--------"); continue; }
             var sb = new StringBuilder(260);
             GetMenuString(menu, (uint)i, sb, 260, MF_BYPOSITION);
-            IntPtr sub = GetSubMenu(menu, i);
             lines.Add(new string(' ', depth * 4) + sb.ToString().Replace("&", "") + (sub != IntPtr.Zero ? "  >" : ""));
             if (sub != IntPtr.Zero) {
                 // Submenus are filled in lazily, when they are about to open.
