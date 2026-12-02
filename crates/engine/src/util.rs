@@ -90,7 +90,12 @@ pub fn output_path(input: &Path, out_dir: Option<&Path>, suffix: &str, ext: &str
         .map(Path::to_path_buf)
         .or_else(|| input.parent().map(Path::to_path_buf))
         .unwrap_or_default();
-    let stem = stem_of(input);
+    let mut stem = stem_of(input);
+    // Converting an earlier result again: "photo (PNG).png" to JPG becomes
+    // "photo (JPG).jpg", not "photo (PNG) (JPG).jpg".
+    if suffix.is_empty() && !ext.is_empty() {
+        stem = without_type_tag(&stem, input);
+    }
     // Windows hides file extensions by default, so "photo.jfif" and
     // "photo.jpg" look identical side by side. When the result would sit next
     // to a file of the same name, say what it is: "photo (JPG)".
@@ -102,6 +107,71 @@ pub fn output_path(input: &Path, out_dir: Option<&Path>, suffix: &str, ext: &str
         }
     }
     unique_path(&dir, &format!("{stem}{suffix}"), ext)
+}
+
+/// `stem` without the type tag an earlier conversion added: " (PNG)", "-png",
+/// and any " (2)" after it. Only a tag that names the file's own type is
+/// taken off, so "report-pdf.docx" keeps its name.
+pub fn without_type_tag(stem: &str, input: &Path) -> String {
+    let same = |a: &str, b: &str| {
+        let norm = |s: &str| match s.to_lowercase().as_str() {
+            "jpeg" | "jpe" => "jpg".to_string(),
+            "tif" => "tiff".to_string(),
+            other => other.to_string(),
+        };
+        norm(a) == norm(b)
+    };
+    let Some(ext) = input.extension().map(|e| e.to_string_lossy().to_string()) else {
+        return stem.to_string();
+    };
+    // A uniqueness number after the tag: "photo (PNG) (2)".
+    let mut core = stem;
+    if let Some(open) = core.rfind(" (") {
+        let inner = &core[open + 2..];
+        if inner.len() > 1 && inner.ends_with(')') && inner[..inner.len() - 1].chars().all(|c| c.is_ascii_digit()) {
+            core = &core[..open];
+        }
+    }
+    if let Some(rest) = core.strip_suffix(')') {
+        if let Some(open) = rest.rfind(" (") {
+            let tag = &rest[open + 2..];
+            if open > 0 && !tag.is_empty() && tag == tag.to_uppercase() && same(tag, &ext) {
+                return rest[..open].to_string();
+            }
+        }
+    }
+    if let Some(dash) = core.rfind('-') {
+        let tag = &core[dash + 1..];
+        if dash > 0 && !tag.is_empty() && tag == tag.to_lowercase() && same(tag, &ext) {
+            return core[..dash].to_string();
+        }
+    }
+    stem.to_string()
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::without_type_tag;
+    use std::path::Path;
+
+    #[test]
+    fn takes_off_only_our_own_tag() {
+        let t = |name: &str| {
+            let p = Path::new(name);
+            without_type_tag(&p.file_stem().unwrap().to_string_lossy(), p)
+        };
+        assert_eq!(t("Beach (PNG).png"), "Beach");
+        assert_eq!(t("Beach (PNG) (2).png"), "Beach");
+        assert_eq!(t("Beach-png.png"), "Beach");
+        assert_eq!(t("Beach (JPG).jpeg"), "Beach");
+        assert_eq!(t("Beach (WEBP).webp"), "Beach");
+        assert_eq!(t("report-pdf.docx"), "report-pdf");
+        assert_eq!(t("Trip (2).png"), "Trip (2)");
+        assert_eq!(t("Notes (Final).png"), "Notes (Final)");
+        assert_eq!(t("my-photo.png"), "my-photo");
+        assert_eq!(t("(PNG).png"), "(PNG)");
+        assert_eq!(t("plain.png"), "plain");
+    }
 }
 
 /// Does `dir` already hold a file called `stem` (with any extension)?
