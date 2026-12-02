@@ -1,4 +1,4 @@
-//! What Morph can read, and what each kind of file can become.
+//! What RightClick Convert can read, and what each kind of file can become.
 //! This is the single source of truth for the app UI and the right-click menu.
 
 use serde::{Deserialize, Serialize};
@@ -223,7 +223,7 @@ pub fn kind_label(kind: Kind, n: usize) -> String {
 // ------------------------------------------------- File Explorer extension
 
 /// Package name of the Windows 11 right-click menu extension.
-pub const SHELL_PACKAGE: &str = "Morph.Converter";
+pub const SHELL_PACKAGE: &str = "RightClickConvert.Menu";
 
 pub const KINDS: [Kind; 7] = [
     Kind::Image,
@@ -259,7 +259,7 @@ pub fn guid_string(v: u128) -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-/// Kinds of file that get a "Compress with Morph" entry.
+/// Kinds of file that get a "RightClick Compress" entry.
 pub const COMPRESS_KINDS: [Kind; 4] = [Kind::Image, Kind::Video, Kind::Audio, Kind::Pdf];
 
 pub fn shell_compress_clsid(kind: Kind) -> u128 {
@@ -268,7 +268,7 @@ pub fn shell_compress_clsid(kind: Kind) -> u128 {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ShellClass {
-    /// "Convert with Morph"; `None` is the entry for folders.
+    /// "RightClick Convert"; `None` is the entry for folders.
     Convert(Option<Kind>),
     Compress(Kind),
 }

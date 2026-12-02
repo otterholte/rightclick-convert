@@ -5,9 +5,9 @@ mod integration;
 mod settings;
 mod setup;
 
-use morph_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
-use morph_engine::run::{run, Event, Summary};
-use morph_engine::{Level, Naming, Options};
+use rcc_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
+use rcc_engine::run::{run, Event, Summary};
+use rcc_engine::{Level, Naming, Options};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,7 +32,7 @@ enum Mode {
 }
 
 /// A list of files handed over on disk (a right-click selection can be far
-/// too long for a command line). It is not deleted here: when Morph is
+/// too long for a command line). It is not deleted here: when RightClick Convert is
 /// already open, this copy only passes the list on, and the open window
 /// still has to read it. `sweep_old_lists` tidies up later.
 fn read_list(path: &str) -> Vec<PathBuf> {
@@ -86,7 +86,7 @@ fn sweep_old_lists() {
     let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        let ours = (name.starts_with("morph-menu-") || name.starts_with("morph-list-")) && name.ends_with(".txt");
+        let ours = (name.starts_with("rcc-menu-") || name.starts_with("rcc-list-")) && name.ends_with(".txt");
         let old = entry
             .metadata()
             .ok()
@@ -100,9 +100,9 @@ fn sweep_old_lists() {
     }
 }
 
-/// Start another copy of Morph with a (possibly long) list of files.
+/// Start another copy of RightClick Convert with a (possibly long) list of files.
 fn spawn_self(flags: &[&str], files: &[PathBuf]) {
-    let list = std::env::temp_dir().join(format!("morph-list-{}-{}.txt", std::process::id(), files.len()));
+    let list = std::env::temp_dir().join(format!("rcc-list-{}-{}.txt", std::process::id(), files.len()));
     let text: String = files.iter().map(|p| format!("{}\n", p.to_string_lossy())).collect();
     if std::fs::write(&list, text).is_err() {
         return;
@@ -173,7 +173,7 @@ fn inspect(paths: Vec<String>) -> Vec<FileInfo> {
 
 #[tauri::command]
 fn catalog() -> serde_json::Value {
-    let word = morph_engine::office::installed(morph_engine::office::App::Word);
+    let word = rcc_engine::office::installed(rcc_engine::office::App::Word);
     let mut map = serde_json::Map::new();
     for kind in [Kind::Image, Kind::Video, Kind::Audio, Kind::Pdf, Kind::Document, Kind::Spreadsheet, Kind::Presentation] {
         let mut targets = catalog::targets_for_kind(kind);
@@ -261,9 +261,9 @@ fn thumb(path: String) -> Option<String> {
     if kind_of(p) != Some(Kind::Image) || std::fs::metadata(p).map(|m| m.len()).unwrap_or(0) > 80_000_000 {
         return None;
     }
-    let loaded = morph_engine::image_conv::load(p, Some(96)).ok()?;
+    let loaded = rcc_engine::image_conv::load(p, Some(96)).ok()?;
     let small = loaded.px.fit(96).ok()?;
-    let jpg = morph_engine::image_conv::encode_jpg(&small, 78, None, false).ok()?;
+    let jpg = rcc_engine::image_conv::encode_jpg(&small, 78, None, false).ok()?;
     Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg)))
 }
 
@@ -273,7 +273,7 @@ fn get_settings() -> serde_json::Value {
     serde_json::json!({
         "quickCompress": s.quick_compress,
         "gpu": s.gpu,
-        "gpuAvailable": morph_engine::media::nvenc_available(),
+        "gpuAvailable": rcc_engine::media::nvenc_available(),
         "menu": integration::is_installed(),
         "naming": s.naming,
         "onboarded": s.onboarded,
@@ -460,7 +460,7 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         .setup(move |app| {
             let (w, h) = (480.0, 128.0);
             let mut builder = WebviewWindowBuilder::new(app, "toast", WebviewUrl::App("toast.html".into()))
-                .title("Morph")
+                .title("RightClick Convert")
                 .inner_size(w, h)
                 .decorations(false)
                 .transparent(true)
@@ -495,13 +495,13 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         Err(_) => {
             // No window (WebView2 missing or busy): the files still get converted.
             let _ = worker.join();
-            morph_engine::office::finish_cleanup();
+            rcc_engine::office::finish_cleanup();
             return;
         }
     };
     app.run(|_, event| {
         if let tauri::RunEvent::Exit = event {
-            morph_engine::office::finish_cleanup();
+            rcc_engine::office::finish_cleanup();
         }
     });
 }
@@ -536,7 +536,7 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
         ])
         .setup(|app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Morph")
+                .title("RightClick Convert")
                 .inner_size(1000.0, 700.0)
                 .min_inner_size(760.0, 540.0)
                 .decorations(false)
@@ -551,18 +551,18 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
             });
             // Warm the graphics-card check so Settings opens instantly.
             std::thread::spawn(|| {
-                morph_engine::media::nvenc_available();
+                rcc_engine::media::nvenc_available();
                 sweep_old_lists();
             });
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Morph could not start");
+        .expect("RightClick Convert could not start");
     app.run(|app, event| match event {
         tauri::RunEvent::ExitRequested { .. } => {
             app.state::<AppState>().cancel.store(true, Ordering::Relaxed);
         }
-        tauri::RunEvent::Exit => morph_engine::office::finish_cleanup(),
+        tauri::RunEvent::Exit => rcc_engine::office::finish_cleanup(),
         _ => {}
     });
 }

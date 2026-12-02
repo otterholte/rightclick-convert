@@ -1,4 +1,4 @@
-use morph_engine::{Level, Naming};
+use rcc_engine::{Level, Naming};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -23,11 +23,11 @@ impl Default for Settings {
     }
 }
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("Morph")
+        .join("RightClick Convert")
         .join("settings.json")
 }
 

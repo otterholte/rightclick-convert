@@ -1,9 +1,9 @@
 //! Tiny command-line front end for the engine, used by the test suite.
-//!   morph-cli --to webp [--compress balanced] [--max 1920] [--merge]
+//!   rcc-cli --to webp [--compress balanced] [--max 1920] [--merge]
 //!             [--normalize] [--no-gpu] [--out DIR] FILES...
 
-use morph_engine::run::{run, Event};
-use morph_engine::{Level, Options};
+use rcc_engine::run::{run, Event};
+use rcc_engine::{Level, Options};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -19,18 +19,18 @@ fn main() {
             "--max" => opts.max_dim = args.next().and_then(|s| s.parse().ok()),
             "--out" => opts.out_dir = args.next().map(PathBuf::from),
             "--merge" => opts.merge = true,
-            "--naming" => opts.naming = morph_engine::Naming::parse(&args.next().unwrap_or_default()).unwrap_or_default(),
+            "--naming" => opts.naming = rcc_engine::Naming::parse(&args.next().unwrap_or_default()).unwrap_or_default(),
             "--fit-mb" => opts.target_bytes = args.next().and_then(|s| s.parse::<f64>().ok()).map(|mb| (mb * 1_048_576.0) as u64),
             "--normalize" => opts.normalize = true,
             "--no-gpu" => opts.gpu = false,
             "--quiet" => quiet = true,
             "--catalog" => {
                 let mut map = serde_json::Map::new();
-                for (ext, kind) in morph_engine::catalog::all_exts() {
-                    let targets: Vec<&str> = morph_engine::catalog::targets_for_ext(ext).iter().map(|t| t.id).collect();
+                for (ext, kind) in rcc_engine::catalog::all_exts() {
+                    let targets: Vec<&str> = rcc_engine::catalog::targets_for_ext(ext).iter().map(|t| t.id).collect();
                     map.insert(
                         ext.to_string(),
-                        serde_json::json!({ "kind": kind, "targets": targets, "compress": morph_engine::catalog::compress_target(ext) }),
+                        serde_json::json!({ "kind": kind, "targets": targets, "compress": rcc_engine::catalog::compress_target(ext) }),
                     );
                 }
                 println!("{}", serde_json::Value::Object(map));
@@ -49,6 +49,6 @@ fn main() {
             println!("{}", serde_json::to_string(&e).unwrap());
         }
     });
-    morph_engine::office::finish_cleanup();
+    rcc_engine::office::finish_cleanup();
     std::process::exit(if summary.failed > 0 { 1 } else { 0 });
 }

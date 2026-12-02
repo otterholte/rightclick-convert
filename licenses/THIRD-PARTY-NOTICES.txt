@@ -1,7 +1,7 @@
-Morph includes and builds on the work of others. Thank you.
+RightClick Convert includes and builds on the work of others. Thank you.
 
-Morph itself is free software under the GNU General Public License, version 3
-(see LICENSE). Source code: https://github.com/otterholte/morph
+RightClick Convert itself is free software under the GNU General Public License, version 3
+(see LICENSE). Source code: https://github.com/otterholte/rightclick-convert
 
 Bundled programs and libraries
 ------------------------------
@@ -12,7 +12,7 @@ FFmpeg (ffmpeg.exe)            GPL v3 or later. "Essentials" build by Gyan Doshi
                                LAME, Opus and Vorbis, each under its own licence.
 PDFium (pdfium.dll)            BSD 3-Clause / Apache 2.0. https://pdfium.googlesource.com/pdfium
 
-Rust libraries compiled into Morph
+Rust libraries compiled into RightClick Convert
 ----------------------------------
 Tauri, wry, tao                MIT or Apache 2.0
 image, png, tiff, gif          MIT or Apache 2.0
@@ -30,4 +30,4 @@ windows, windows-sys           MIT or Apache 2.0
 
 The full text of each licence is available from the project pages above.
 Office documents are converted by the copy of Microsoft Office already on
-your PC; Morph does not include any part of Office.
+your PC; RightClick Convert does not include any part of Office.

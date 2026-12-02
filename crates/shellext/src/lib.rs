@@ -1,13 +1,13 @@
-//! Morph's entry in File Explorer's Windows 11 right-click menu.
+//! RightClick Convert's entry in File Explorer's Windows 11 right-click menu.
 //!
 //! Explorer loads this small library in a separate helper process (never
 //! inside Explorer itself), asks it what to show for the selected files, and
 //! tells it which entry was clicked. All it ever does in response is start
-//! `morph.exe` with the list of files.
+//! `rightclick-convert.exe` with the list of files.
 
 #![allow(non_snake_case)]
 
-use morph_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass};
+use rcc_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicUsize, Ordering};
@@ -117,12 +117,12 @@ enum Action {
     Options,
     /// Compress at a fixed strength: `(command, label)`.
     Squeeze(&'static str, &'static str),
-    /// Open Morph to fit the selection under a size.
+    /// Open RightClick Convert to fit the selection under a size.
     ToSize,
     Separator,
 }
 
-/// The flyout of "Compress with Morph".
+/// The flyout of "RightClick Compress".
 fn compress_actions() -> Vec<Action> {
     vec![
         Action::Squeeze("compress-light", "Light"),
@@ -174,12 +174,12 @@ fn launch(flags: &[&str], paths: &[String]) -> windows::core::Result<()> {
     }
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     let list = std::env::temp_dir().join(format!(
-        "morph-menu-{}-{}.txt",
+        "rcc-menu-{}-{}.txt",
         std::process::id(),
         SEQ.fetch_add(1, Ordering::SeqCst)
     ));
     std::fs::write(&list, paths.join("\n")).map_err(|_| windows::core::Error::from(E_FAIL))?;
-    std::process::Command::new(install_dir().join("morph.exe"))
+    std::process::Command::new(install_dir().join("rightclick-convert.exe"))
         .args(flags)
         .arg("--list")
         .arg(&list)
@@ -228,7 +228,7 @@ impl Root_Impl {
 impl IExplorerCommand_Impl for Root_Impl {
     fn GetTitle(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        dup(if self.compressing() { "Compress with Morph" } else { "Convert with Morph" })
+        dup(if self.compressing() { "RightClick Compress" } else { "RightClick Convert" })
     }
     fn GetIcon(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);

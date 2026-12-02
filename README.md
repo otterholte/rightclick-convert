@@ -1,7 +1,9 @@
-# Morph
+# RightClick Convert
+
+*Called Morph before version 1.1. Installing 1.1 replaces Morph and keeps its settings.*
 
 A free, local file converter for Windows. Right-click files in File Explorer and
-choose **Convert with Morph** or **Compress with Morph**, or open the app and drop
+choose **RightClick Convert** or **RightClick Compress**, or open the app and drop
 files in. Nothing is uploaded; everything runs on this PC. Nothing runs at
 start-up or in the background.
 
@@ -29,10 +31,10 @@ is reported.
 
 ## Layout
 
-- `crates/engine` – the conversion engine (Rust). `morph-cli` is a small command-line front end for tests.
+- `crates/engine` – the conversion engine (Rust). `rcc-cli` is a small command-line front end for tests.
 - `crates/catalog` – which formats convert to which; shared by everything.
 - `crates/app` – the Windows app (Tauri): main window, right-click toast, menu registration.
-- `crates/shellext` – `morph_shell.dll`, the Windows 11 top-level right-click entry. Registered as a small unsigned package pointing at the install folder, which needs Developer Mode; without it Morph falls back to the classic menu under "Show more options".
+- `crates/shellext` – `rcc_shell.dll`, the Windows 11 top-level right-click entry. Registered as a small unsigned package pointing at the install folder, which needs Developer Mode; without it RightClick Convert falls back to the classic menu under "Show more options".
 - `ui` – the interface (plain HTML, CSS, JS).
 - `vendor` – `ffmpeg.exe` and `pdfium.dll` (not in git).
 - `scripts` – install, uninstall, test data and test runners.
@@ -43,12 +45,12 @@ is reported.
 cargo build --release
 python scripts\make_testdata.py                                   # once, builds sample files
 python scripts\run_tests.py                                       # end-to-end conversions
-powershell -ExecutionPolicy Bypass -File scripts\make_installer.ps1   # dist\Morph-Setup.exe
+powershell -ExecutionPolicy Bypass -File scripts\make_installer.ps1   # dist\RightClick-Convert-Setup.exe
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1          # build + install here
 ```
 
-`dist\Morph-Setup.exe` is the one file to give people. It installs per user to
-`%LOCALAPPDATA%\Programs\Morph` (no administrator rights) and opens a welcome
+`dist\RightClick-Convert-Setup.exe` is the one file to give people. It installs per user to
+`%LOCALAPPDATA%\Programs\RightClick Convert` (no administrator rights) and opens a welcome
 screen with three choices: right-click menu, desktop shortcut, and how converted
 files are named. Remove it from Settings > Apps.
 
@@ -57,5 +59,5 @@ files are named. Remove it from Settings > Apps.
 
 ## Licence
 
-GPL v3 (see `LICENSE`), because Morph bundles a GPL build of FFmpeg and links
+GPL v3 (see `LICENSE`), because RightClick Convert bundles a GPL build of FFmpeg and links
 imagequant. Third-party notices are in `licenses/`.

@@ -1,4 +1,4 @@
-"""End-to-end tests: runs every conversion Morph offers on real files and
+"""End-to-end tests: runs every conversion RightClick Convert offers on real files and
 checks that each result opens and is what it claims to be.
 
     python scripts/run_tests.py            # everything
@@ -11,7 +11,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "testdata" / "in"
 OUT = ROOT / "testdata" / "out"
-CLI = ROOT / "target" / "release" / "morph-cli.exe"
+CLI = ROOT / "target" / "release" / "rcc-cli.exe"
 FF = ROOT / "vendor" / "ffmpeg.exe"
 
 SAMPLES = {
@@ -122,7 +122,7 @@ def case(name, group, args, target, expect_note=None, extra=None, expect_fail=No
                 outs = {e["output"] for e in done if e.get("output")}
                 assert outs, f"no output ({done[0].get('note')})"
                 infos = [check_file(Path(o), target) for o in outs]
-                leftovers = [f.name for f in out.rglob("*morph-tmp*")]
+                leftovers = [f.name for f in out.rglob("*rcc-tmp*")]
                 assert not leftovers, f"temp files left behind: {leftovers}"
                 detail = infos[0] + (f" (+{len(infos) - 1})" if len(infos) > 1 else "")
                 if extra:
@@ -142,7 +142,7 @@ def want(groups, g):
 def main():
     groups = set(sys.argv[1:])
     if not CLI.exists():
-        sys.exit("build first: cargo build --release -p morph-engine")
+        sys.exit("build first: cargo build --release -p rcc-engine")
     catalog = json.loads(subprocess.run([str(CLI), "--catalog"], capture_output=True, text=True).stdout)
 
     # 1. Every format -> every target the catalog offers.

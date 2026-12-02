@@ -1,14 +1,14 @@
-# Drives the installed Morph window through real flows using its debug port.
+# Drives the installed RightClick Convert window through real flows using its debug port.
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
-$exe = "$env:LOCALAPPDATA\Programs\Morph\morph.exe"
+$exe = "$env:LOCALAPPDATA\Programs\RightClick Convert\rightclick-convert.exe"
 $shots = "$root\testdata\out\_shots"; New-Item -ItemType Directory -Force $shots | Out-Null
 $work = "$root\testdata\out\_appwork2"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work | Out-Null
 $in = "$root\testdata\in"
 Copy-Item "$in\long1080.mp4","$in\report.docx","$in\text.pdf","$in\song.wav","$in\quiet.wav","$in\budget.xlsx","$in\deck.pptx","$in\logo.png" $work
-Get-Process morph -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+Get-Process rightclick-convert -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
 function Js($code) { node scripts\cdp.mjs 9333 eval $code main }
 function Shot($name) { node scripts\cdp.mjs 9333 shot "$shots\$name.png" main | Out-Null }
@@ -25,7 +25,7 @@ Shot 'mixed-done'
 "=== 2. second launch adds files to the open window"
 Start-Process $exe -ArgumentList "`"$in\photo.jpg`"","`"$in\download.jfif`""
 Js "new Promise(r => setTimeout(() => r('now ' + document.getElementById('count').textContent + ' (list was replaced after a finished run): ' + [...document.querySelectorAll('.name')].map(n => n.textContent).join(', ')), 1200))"
-"morph processes: " + @(Get-Process morph).Count
+"app processes: " + @(Get-Process rightclick-convert).Count
 
 "=== 3. cancel in the middle of a video"
 Js "(async () => { document.getElementById('btn-clear').click(); return 'cleared'; })()"
@@ -36,8 +36,8 @@ Js "(async () => { $wait await new Promise(r => setTimeout(r, 1200)); click('.ch
 
 "=== 4. settings: right-click menu off and on again"
 Js "(async () => { document.getElementById('btn-settings').click(); await new Promise(r => setTimeout(r, 400)); const m = document.getElementById('set-menu'); const before = m.checked; m.click(); await new Promise(r => setTimeout(r, 900)); return 'menu before=' + before + ' after click=' + m.checked + ' gpu available=' + !document.getElementById('set-gpu').disabled; })()"
-"registry key present after turning off: " + (Test-Path "HKCU:\Software\Classes\SystemFileAssociations\.jfif\shell\Morph")
+"registry key present after turning off: " + (Test-Path "HKCU:\Software\Classes\SystemFileAssociations\.jfif\shell\RightClick Convert")
 Js "(async () => { const m = document.getElementById('set-menu'); m.click(); await new Promise(r => setTimeout(r, 900)); return 'menu back on=' + m.checked; })()"
-"registry key present after turning on: " + (Test-Path "HKCU:\Software\Classes\SystemFileAssociations\.jfif\shell\Morph")
+"registry key present after turning on: " + (Test-Path "HKCU:\Software\Classes\SystemFileAssociations\.jfif\shell\RightClick Convert")
 Shot 'settings'
 Js "document.getElementById('settings-close').click(); 'closed'"

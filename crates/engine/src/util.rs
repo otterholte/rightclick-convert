@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 pub fn tools_dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        if let Ok(p) = std::env::var("MORPH_TOOLS") {
+        if let Ok(p) = std::env::var("RCC_TOOLS") {
             return PathBuf::from(p);
         }
         let exe = std::env::current_exe().unwrap_or_default();
@@ -34,7 +34,7 @@ pub fn ffmpeg_path() -> Result<PathBuf> {
     if p.exists() {
         Ok(p)
     } else {
-        Err(anyhow!("FFmpeg is missing from the Morph folder"))
+        Err(anyhow!("FFmpeg is missing from the RightClick Convert folder"))
     }
 }
 
@@ -43,7 +43,7 @@ pub fn pdfium_path() -> Result<PathBuf> {
     if p.exists() {
         Ok(p)
     } else {
-        Err(anyhow!("PDFium is missing from the Morph folder"))
+        Err(anyhow!("PDFium is missing from the RightClick Convert folder"))
     }
 }
 
@@ -191,7 +191,7 @@ pub fn temp_sibling(dest: &Path) -> PathBuf {
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
-    dest.with_file_name(format!(".{name}.morph-tmp{ext}"))
+    dest.with_file_name(format!(".{name}.rcc-tmp{ext}"))
 }
 
 pub fn friendly_io(e: &std::io::Error, path: &Path) -> anyhow::Error {
@@ -202,7 +202,7 @@ pub fn friendly_io(e: &std::io::Error, path: &Path) -> anyhow::Error {
         .unwrap_or_default();
     match e.kind() {
         NotFound => anyhow!("{name} could not be found. Was it moved or deleted?"),
-        PermissionDenied => anyhow!("Windows would not let Morph read or write {name}"),
+        PermissionDenied => anyhow!("Windows would not let RightClick Convert read or write {name}"),
         _ => anyhow!("{name}: {e}"),
     }
 }

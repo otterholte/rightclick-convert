@@ -1,14 +1,14 @@
 [package]
-name = "morph"
+name = "rightclick-convert"
 version.workspace = true
 edition.workspace = true
-description = "Morph - right-click file converter"
+description = "RightClick Convert - right-click file converter"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-morph-engine = { path = "../engine" }
+rcc-engine = { path = "../engine" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"

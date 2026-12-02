@@ -182,9 +182,9 @@ pub fn resolve_target(path: &Path, opts: &Options) -> Result<(Kind, String)> {
     let ext = ext_of(path);
     let kind = kind_of(path).ok_or_else(|| {
         if ext.is_empty() {
-            anyhow!("Morph does not know what kind of file this is")
+            anyhow!("RightClick Convert does not know what kind of file this is")
         } else {
-            anyhow!("Morph cannot convert .{ext} files yet")
+            anyhow!("RightClick Convert cannot convert .{ext} files yet")
         }
     })?;
     if opts.keeps_format() {
@@ -514,7 +514,7 @@ fn run_to_size(inputs: &[PathBuf], opts: &Options, total: u64, cancel: &AtomicBo
                 fixed += file_size(path);
                 skip(index, path, "Can't be made smaller");
             }
-            None => tracker.failed(index, format!("Morph cannot convert .{ext} files yet")),
+            None => tracker.failed(index, format!("RightClick Convert cannot convert .{ext} files yet")),
         }
     }
     // Small files are not worth degrading: squeezing a 10 KB logo saves

@@ -1,6 +1,6 @@
-//! Loads morph_shell.dll the way Explorer's helper process does and prints the
+//! Loads rcc_shell.dll the way Explorer's helper process does and prints the
 //! menu it offers for the files given on the command line. Nothing is invoked.
-//!   cargo run --release -p morph-shell --example probe -- <dll> <kind 0-7> FILES...
+//!   cargo run --release -p rcc-shell --example probe -- <dll> <kind 0-7> FILES...
 
 use std::ffi::c_void;
 use windows::core::{Interface, GUID, HRESULT, HSTRING, PCSTR};
@@ -71,7 +71,7 @@ fn main() -> windows::core::Result<()> {
                 }
             }
         } else {
-            println!("    (no flyout: clicking it opens Morph)");
+            println!("    (no flyout: clicking it opens RightClick Convert)");
         }
         let _: Option<IBindCtx> = None;
     }

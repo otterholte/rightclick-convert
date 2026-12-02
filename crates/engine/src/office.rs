@@ -58,10 +58,10 @@ pub struct Item {
 
 const SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
-$parsed = ConvertFrom-Json (Get-Content -LiteralPath $env:MORPH_JOB -Raw -Encoding UTF8)
+$parsed = ConvertFrom-Json (Get-Content -LiteralPath $env:RCC_JOB -Raw -Encoding UTF8)
 $jobs = @($parsed | ForEach-Object { $_ })
-$small = $env:MORPH_SMALL -eq '1'
-$kind = $env:MORPH_APP
+$small = $env:RCC_SMALL -eq '1'
+$kind = $env:RCC_APP
 $m = [Type]::Missing
 $out = [Console]::Out
 function Say($s) { $out.WriteLine($s); $out.Flush() }
@@ -81,19 +81,19 @@ try {
     $app = New-Object -ComObject PowerPoint.Application
     try { $app.DisplayAlerts = 1 } catch {}
   }
-  # Tell Morph which hidden process is ours, so it can stop exactly that one
+  # Tell RightClick Convert which hidden process is ours, so it can stop exactly that one
   # (and never a window the user has open) if it stops responding.
   foreach ($p in @(Get-Process $exe -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id })) { Say "PID|$($p.Id)" }
   for ($i = 0; $i -lt $jobs.Count; $i++) {
-    if (Test-Path -LiteralPath $env:MORPH_CANCEL) { break }
+    if (Test-Path -LiteralPath $env:RCC_CANCEL) { break }
     $j = $jobs[$i]
     Say "START|$($j.index)"
     try {
       if ($kind -eq 'word') {
         # A dummy password makes protected files fail fast instead of prompting.
-        # PDFs are pre-checked by Morph, and the dummy makes Word crawl on them.
+        # PDFs are pre-checked by RightClick Convert, and the dummy makes Word crawl on them.
         if ($j.input -like '*.pdf') { $doc = $app.Documents.Open($j.input, $false, $true, $false) }
-        else { $doc = $app.Documents.Open($j.input, $false, $true, $false, 'morph-no-password') }
+        else { $doc = $app.Documents.Open($j.input, $false, $true, $false, 'rcc-no-password') }
         try {
           switch ($j.format) {
             'pdf'  { $doc.ExportAsFixedFormat($j.output, 17, $false, $(if ($small) { 1 } else { 0 })) }
@@ -109,7 +109,7 @@ try {
           }
         } finally { $doc.Close($false) }
       } elseif ($kind -eq 'excel') {
-        $wb = $app.Workbooks.Open($j.input, 0, $true, $m, 'morph-no-password')
+        $wb = $app.Workbooks.Open($j.input, 0, $true, $m, 'rcc-no-password')
         try {
           switch ($j.format) {
             'pdf'  { $wb.ExportAsFixedFormat(0, $j.output, $(if ($small) { 1 } else { 0 })) }
@@ -203,8 +203,8 @@ pub fn run_batch(app: App, items: &[Item], level: Level, cancel: &AtomicBool, on
     }
     let tmp = std::env::temp_dir();
     let stamp = format!("{}-{}", std::process::id(), items[0].index);
-    let job_file = tmp.join(format!("morph-office-{stamp}.json"));
-    let cancel_file = tmp.join(format!("morph-office-{stamp}.cancel"));
+    let job_file = tmp.join(format!("rcc-office-{stamp}.json"));
+    let cancel_file = tmp.join(format!("rcc-office-{stamp}.cancel"));
     let _ = std::fs::remove_file(&cancel_file);
     let jobs: Vec<serde_json::Value> = items
         .iter()
@@ -221,10 +221,10 @@ pub fn run_batch(app: App, items: &[Item], level: Level, cancel: &AtomicBool, on
 
     let mut child = quiet_command("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded_script()])
-        .env("MORPH_JOB", &job_file)
-        .env("MORPH_CANCEL", &cancel_file)
-        .env("MORPH_APP", app.key())
-        .env("MORPH_SMALL", if matches!(level, Level::Balanced | Level::Max) { "1" } else { "0" })
+        .env("RCC_JOB", &job_file)
+        .env("RCC_CANCEL", &cancel_file)
+        .env("RCC_APP", app.key())
+        .env("RCC_SMALL", if matches!(level, Level::Balanced | Level::Max) { "1" } else { "0" })
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

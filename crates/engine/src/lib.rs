@@ -1,7 +1,7 @@
-//! Morph's conversion engine. No UI in here: the app, the right-click menu and
+//! RightClick Convert's conversion engine. No UI in here: the app, the right-click menu and
 //! the tests all drive the same code.
 
-pub use morph_catalog as catalog;
+pub use rcc_catalog as catalog;
 pub mod image_conv;
 pub mod media;
 pub mod office;
@@ -66,7 +66,7 @@ pub struct Options {
     /// How a result is named when a file of the same name is already there.
     pub naming: Naming,
     /// Make everything fit: the results together must not exceed this many
-    /// bytes. Morph picks the best quality that fits.
+    /// bytes. RightClick Convert picks the best quality that fits.
     pub target_bytes: Option<u64>,
 }
 

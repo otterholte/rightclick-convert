@@ -1,4 +1,4 @@
-//! File Explorer starts one copy of Morph per selected file. This turns that
+//! File Explorer starts one copy of RightClick Convert per selected file. This turns that
 //! burst of processes back into a single list: every copy writes its file to
 //! a shared spool, one of them takes the whole list, and the rest exit.
 
@@ -13,7 +13,7 @@ fn clean(key: &str) -> String {
 }
 
 fn spool_path(key: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("morph-spool-{}.txt", clean(key)))
+    std::env::temp_dir().join(format!("rcc-spool-{}.txt", clean(key)))
 }
 
 fn append(spool: &Path, file: &Path) {
@@ -34,7 +34,7 @@ pub fn gather(key: &str, file: &Path) -> Option<Vec<PathBuf>> {
     let spool = spool_path(key);
     append(&spool, file);
 
-    let name: Vec<u16> = format!("Local\\MorphGather-{}", clean(key)).encode_utf16().chain(Some(0)).collect();
+    let name: Vec<u16> = format!("Local\\RCCGather-{}", clean(key)).encode_utf16().chain(Some(0)).collect();
     let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if mutex.is_null() {
         return Some(vec![file.to_path_buf()]);

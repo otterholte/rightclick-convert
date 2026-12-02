@@ -1,7 +1,7 @@
 # Builds the same right-click menu File Explorer builds for a file (the classic
 # menu, i.e. "Show more options" on Windows 11) and prints its entries,
 # including submenus. Nothing is shown on screen and nothing is invoked.
-param([Parameter(Mandatory)][string[]]$Path, [string]$Filter = 'Morph')
+param([Parameter(Mandatory)][string[]]$Path, [string]$Filter = 'RightClick Convert')
 
 Add-Type -TypeDefinition @'
 using System;

@@ -1,4 +1,4 @@
-# Builds dist\Morph-Setup.exe: one file that installs Morph for the current user.
+# Builds dist\RightClick-Convert-Setup.exe: one file that installs RightClick Convert for the current user.
 #   powershell -ExecutionPolicy Bypass -File scripts\make_installer.ps1 [-SkipBuild]
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
@@ -11,8 +11,8 @@ if (-not $SkipBuild) {
 }
 
 $files = @(
-  'target\release\morph.exe',
-  'target\release\morph_shell.dll',
+  'target\release\rightclick-convert.exe',
+  'target\release\rcc_shell.dll',
   'vendor\ffmpeg.exe',
   'vendor\pdfium.dll',
   'LICENSE',
@@ -21,7 +21,7 @@ $files = @(
 foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
 
 # Stage in TEMP (short path, no spaces), zip, hand the zip to the setup crate.
-$stage = Join-Path ([IO.Path]::GetTempPath()) 'morph-pkg'
+$stage = Join-Path ([IO.Path]::GetTempPath()) 'rcc-pkg'
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $files -Destination $stage
@@ -32,10 +32,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 Remove-Item $stage -Recurse -Force
 
-cargo build --release -p morph-setup
+cargo build --release -p rcc-setup
 if ($LASTEXITCODE -ne 0) { throw 'The installer did not build.' }
 
 New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
-$out = Join-Path $root 'dist\Morph-Setup.exe'
-Copy-Item 'target\release\morph-setup.exe' $out -Force
+$out = Join-Path $root 'dist\RightClick-Convert-Setup.exe'
+Copy-Item 'target\release\rcc-setup.exe' $out -Force
 "{0}  {1:N1} MB" -f $out, ((Get-Item $out).Length / 1MB)

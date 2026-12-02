@@ -150,7 +150,7 @@ fn friendly(msg: &str) -> String {
     if m.contains("no such file") {
         "The file could not be found. Was it moved or deleted?".into()
     } else if m.contains("permission denied") {
-        "Windows would not let Morph write here. Try another folder.".into()
+        "Windows would not let RightClick Convert write here. Try another folder.".into()
     } else if m.contains("invalid data found") {
         "This file is damaged or not really the format its name says".into()
     } else if m.contains("no space left") {
@@ -170,7 +170,7 @@ pub fn nvenc_available() -> bool {
         let marker = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir)
-            .join("Morph")
+            .join("RightClick Convert")
             .join("gpu-check.txt");
         if let Ok(meta) = std::fs::metadata(&marker) {
             let fresh = meta
@@ -478,7 +478,7 @@ pub fn fit_bytes(
     let seconds = pr
         .duration
         .filter(|d| *d > 0.05)
-        .ok_or_else(|| anyhow!("Morph could not tell how long this file is"))?;
+        .ok_or_else(|| anyhow!("RightClick Convert could not tell how long this file is"))?;
     let size_text = crate::util::human_size(budget);
     let mut total_kbps = budget as f64 * 8.0 / seconds / 1000.0 * 0.96;
     let is_video = pr.vcodec.is_some();

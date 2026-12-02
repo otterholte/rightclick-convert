@@ -1,7 +1,7 @@
 # Lists desktop icons with their positions, and can place one icon directly
 # below another using the shell's own positioning call (no mouse input).
 #   desktop_icon.ps1                       # list
-#   desktop_icon.ps1 -Move Morph -Below Halo
+#   desktop_icon.ps1 -Move RightClick Convert -Below Halo
 param([string]$Move, [string]$Below)
 
 Add-Type -TypeDefinition @'

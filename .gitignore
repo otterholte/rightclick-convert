@@ -5,3 +5,7 @@ testdata/
 crates/app/gen/
 crates/setup/payload/
 dist/
+dist-notes-*.md
+brand/voice/
+brand/video/out/
+brand/video/stills/

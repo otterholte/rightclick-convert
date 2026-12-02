@@ -83,7 +83,7 @@ function targetOf(group) {
   const chips = chipsFor(group);
   let t = state.targets[group.kind];
   if (!chips.some((c) => c.id === t)) {
-    const saved = localStorage.getItem("morph.target." + group.kind);
+    const saved = localStorage.getItem("rcc.target." + group.kind);
     t = chips.some((c) => c.id === saved) ? saved : (chips.find((c) => c.id !== "same" && c.id !== "merge") || chips[0])?.id;
     state.targets[group.kind] = t;
   }
@@ -121,7 +121,7 @@ async function addPaths(paths) {
     state.files.push({ ...f, id: nextId++, status: "idle", progress: 0 });
   }
   render();
-  if (!found.length) flashTip("Morph can't convert those files.");
+  if (!found.length) flashTip("RightClick Convert can't convert those files.");
 }
 function resetResults() {
   if (state.phase !== "done") return;
@@ -169,7 +169,7 @@ function renderTargets(gs) {
         onclick: () => {
           resetResults();
           state.targets[g.kind] = c.id;
-          if (c.id !== "same" && c.id !== "merge") localStorage.setItem("morph.target." + g.kind, c.id);
+          if (c.id !== "same" && c.id !== "merge") localStorage.setItem("rcc.target." + g.kind, c.id);
           render();
         },
       }, c.label));
@@ -192,7 +192,7 @@ function renderOptions(gs) {
     const n = state.files.length, total = state.files.reduce((a, f) => a + f.size, 0);
     $("compress-hint").textContent = total <= sizeBytes()
       ? `${n === 1 ? "This file is" : "These files are"} already under ${state.sizeMb} MB.`
-      : `Morph picks the best quality that fits ${n === 1 ? "this file" : `all ${n} files`} in ${state.sizeMb} MB. Formats stay the same.`;
+      : `RightClick Convert picks the best quality that fits ${n === 1 ? "this file" : `all ${n} files`} in ${state.sizeMb} MB. Formats stay the same.`;
   } else
   $("compress-hint").textContent = onlyOffice && state.compress !== "off" && state.compress !== "light"
     ? "PDFs made from these are saved in a smaller, screen-quality form."
@@ -351,7 +351,7 @@ function renderSummary() {
     $("summary-title").textContent = title;
     $("summary-sub").textContent = fit
       ? `${bytes(t.before)} → ${bytes(t.final)} · ${t.ms < 60000 ? (t.ms / 1000).toFixed(1) + " s" : Math.round(t.ms / 60000) + " min"}`
-      : `The smallest Morph could make them is ${bytes(t.final)}.`;
+      : `The smallest RightClick Convert could make them is ${bytes(t.final)}.`;
     return;
   }
   $("summary-title").textContent = title;
@@ -489,11 +489,11 @@ $("btn-again").onclick = () => { state.files = []; state.phase = "idle"; state.t
 $("btn-choose").onclick = $("btn-add").onclick = async () => addPaths(await B.pickFiles());
 $("btn-choose-folder").onclick = async () => { const d = await B.pickFolder("Choose a folder to convert"); if (d) addPaths([d]); };
 $("btn-clear").onclick = () => { state.files = []; state.phase = "idle"; state.totals = null; render(); };
-$("compress").onclick = (e) => { const v = e.target.dataset?.v; if (v) { resetResults(); state.compress = v; if (v !== "size") localStorage.setItem("morph.compress", v); render(); } };
+$("compress").onclick = (e) => { const v = e.target.dataset?.v; if (v) { resetResults(); state.compress = v; if (v !== "size") localStorage.setItem("rcc.compress", v); render(); } };
 $("resize").onchange = (e) => { resetResults(); state.resize = Number(e.target.value); render(); };
 function setSize(mb) {
   if (!(mb > 0)) return;
-  resetResults(); state.sizeMb = mb; localStorage.setItem("morph.sizeMb", String(mb)); render();
+  resetResults(); state.sizeMb = mb; localStorage.setItem("rcc.sizeMb", String(mb)); render();
 }
 $("size-mb").oninput = (e) => setSize(Number(e.target.value));
 $("size-chips").onclick = (e) => { const mb = Number(e.target.dataset?.mb); if (mb) { $("size-mb").value = String(mb); setSize(mb); } };
@@ -519,12 +519,12 @@ async function loadSettings() {
   $("set-gpu").checked = settings.gpu && settings.gpuAvailable;
   $("set-gpu").disabled = !settings.gpuAvailable;
   $("set-gpu-sub").textContent = settings.gpuAvailable ? "Much faster video conversion." : "No supported graphics card was found.";
-  $("about").textContent = "Morph " + (settings.version || "");
+  $("about").textContent = "RightClick Convert " + (settings.version || "");
   $("set-naming").value = settings.naming || "paren";
   $("set-desktop").checked = !!settings.desktopShortcut;
   $("tip-action").hidden = settings.menu;
-  if (!settings.menu) $("tip-text").innerHTML = "<b>Faster:</b> add <b>Convert with Morph</b> to the right-click menu in File Explorer.";
-  else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>Convert with Morph</b>.";
+  if (!settings.menu) $("tip-text").innerHTML = "<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in File Explorer.";
+  else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>RightClick Convert</b>.";
 }
 $("btn-settings").onclick = () => $("settings").showModal();
 $("settings-close").onclick = () => $("settings").close();
@@ -576,10 +576,10 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 (async function init() {
-  state.compress = localStorage.getItem("morph.compress") || "off";
+  state.compress = localStorage.getItem("rcc.compress") || "off";
   // "To size" is a one-off choice, not a habit to restore.
   if (state.compress === "size") state.compress = "off";
-  state.sizeMb = Number(localStorage.getItem("morph.sizeMb")) || 10;
+  state.sizeMb = Number(localStorage.getItem("rcc.sizeMb")) || 10;
   state.catalog = await B.catalog();
   render();
   B.win.show();

@@ -1,5 +1,5 @@
 [package]
-name = "morph-catalog"
+name = "rcc-catalog"
 version.workspace = true
 edition.workspace = true
 

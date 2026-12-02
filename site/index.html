@@ -3,396 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Morph · Right-click any file to convert or compress it</title>
-<meta name="description" content="Morph adds Convert and Compress to the Windows right-click menu. Images, video, audio, PDFs and Office files, in bulk, in seconds. Free, no uploads, no account.">
-<meta property="og:title" content="Morph · Right-click. Convert. Done.">
-<meta property="og:description" content="A free file converter that lives in your right-click menu. Nothing is uploaded, nothing to sign up for.">
-<meta property="og:image" content="media/app.png">
+<title>RightClick Convert · Convert and compress files from the right-click menu</title>
+<meta name="description" content="Right-click any file in Windows and convert or compress it. Photos, video, audio, PDFs and Office files, in bulk. Free, no uploads, no ads, no account.">
+<meta property="og:title" content="RightClick Convert · Right-click. Convert. Done.">
+<meta property="og:description" content="A free file converter that lives in your Windows right-click menu. Nothing is uploaded.">
+<meta property="og:image" content="media/poster.jpg">
 <meta property="og:type" content="website">
 <link rel="icon" href="media/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #0c0a09; --bg-2: #13100e; --panel: #191512; --panel-2: #211c18; --line: rgba(255,240,230,0.08); --line-2: rgba(255,240,230,0.14);
-  --text: #f7f3ef; --text-2: #b1a79e; --text-3: #7d736b; --a: #ff7a3d; --b: #ffb35c; --ok: #3ddc97;
-  --prism: linear-gradient(120deg, #ff6a2b 0%, #ff8a45 45%, #ffb35c 100%);
+  --bg: #fbf8f5; --panel: #ffffff; --soft: #f5efea; --line: #ece4dd; --line-2: #e0d6ce;
+  --text: #1d1410; --text-2: #5f534c; --text-3: #95887f;
+  --a: #e0571d; --a-hover: #c94b15; --a-soft: #fff0e7; --ok: #0f9960;
   --r: 20px; --ease: cubic-bezier(.2,.8,.2,1);
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, system-ui, -apple-system, Segoe UI, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: inherit; text-decoration: none; }
-img { max-width: 100%; height: auto; display: block; }
-.wrap { width: min(1160px, 100% - 32px); margin: 0 auto; }
-.grad { background: var(--prism); -webkit-background-clip: text; background-clip: text; color: transparent; }
+img, video { max-width: 100%; display: block; }
+.wrap { width: min(1080px, 100% - 32px); margin: 0 auto; }
 
-/* nav */
-nav { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(16px); background: rgba(12,10,9,0.74); border-bottom: 1px solid var(--line); }
-nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
-.brand img { width: 28px; height: 28px; }
-.navlinks { display: flex; gap: 22px; margin-left: auto; color: var(--text-2); font-weight: 500; font-size: 14.5px; }
+nav { position: sticky; top: 0; z-index: 20; backdrop-filter: blur(14px); background: rgba(251,248,245,0.84); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 22px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; white-space: nowrap; }
+.brand img { width: 30px; height: 30px; }
+.navlinks { display: flex; gap: 22px; margin-left: auto; color: var(--text-2); font-weight: 500; font-size: 15px; }
 .navlinks a:hover { color: var(--text); }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 52px; padding: 0 24px; border-radius: 14px; font-weight: 700; font-size: 16px; border: 1px solid var(--line-2); background: var(--panel); transition: transform .15s var(--ease), filter .15s, background .15s; cursor: pointer; white-space: nowrap; color: var(--text); font-family: inherit; }
-.btn:hover { transform: translateY(-1px); background: var(--panel-2); }
-.btn.primary { background: var(--prism); border-color: transparent; color: #1c0d05; box-shadow: 0 14px 40px -14px rgba(255,122,61,0.85), inset 0 1px 0 rgba(255,255,255,0.35); }
-.btn.primary:hover { filter: brightness(1.06); }
-.btn.sm { height: 38px; padding: 0 16px; font-size: 14px; border-radius: 11px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 54px; padding: 0 26px; border-radius: 14px; font: 700 16px Inter, system-ui, sans-serif; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; transition: transform .15s var(--ease), background .15s, box-shadow .15s; }
+.btn:hover { transform: translateY(-1px); background: var(--soft); }
+.btn.primary { background: var(--a); border-color: var(--a); color: #fff; box-shadow: 0 12px 30px -12px rgba(224,87,29,.7); }
+.btn.primary:hover { background: var(--a-hover); }
+.btn.sm { height: 40px; padding: 0 16px; font-size: 14.5px; border-radius: 11px; }
 .btn svg { width: 18px; height: 18px; flex: none; }
 @media (max-width: 760px) { .navlinks { display: none; } nav .btn { margin-left: auto; } }
 
-/* hero */
-.hero { position: relative; padding: 68px 0 40px; text-align: center; }
-.hero::before { content: ""; position: absolute; inset: -120px 0 auto; height: 720px; background: radial-gradient(600px 360px at 50% 28%, rgba(255,122,61,0.26), transparent 70%), radial-gradient(500px 300px at 72% 46%, rgba(255,179,92,0.13), transparent 70%); pointer-events: none; z-index: -1; }
-.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(255,255,255,0.03); color: var(--text-2); font-size: 13px; font-weight: 600; }
-.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-h1 { font-size: clamp(40px, 7.2vw, 82px); line-height: 1.02; letter-spacing: -0.045em; margin: 22px auto 18px; font-weight: 800; max-width: 920px; }
-.lead { font-size: clamp(17px, 2vw, 20px); color: var(--text-2); max-width: 650px; margin: 0 auto 30px; }
-.lead b { color: var(--text); font-weight: 600; }
+.hero { position: relative; padding: 70px 0 30px; text-align: center; }
+.hero::before { content: ""; position: absolute; inset: -80px 0 auto; height: 640px; background: radial-gradient(560px 320px at 50% 30%, rgba(255,150,90,.22), transparent 70%); pointer-events: none; z-index: -1; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text-2); font-size: 13.5px; font-weight: 600; }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+h1 { font-size: clamp(42px, 7.6vw, 84px); line-height: 1.02; letter-spacing: -0.045em; margin: 22px auto 18px; font-weight: 800; }
+h1 span { color: var(--a); }
+.lead { font-size: clamp(17px, 2vw, 20px); color: var(--text-2); max-width: 600px; margin: 0 auto 30px; }
 .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-.fine { color: var(--text-3); font-size: 13px; margin-top: 14px; }
+.fine { color: var(--text-3); font-size: 13.5px; margin-top: 14px; }
 
-/* the demo: a right-click, played on a loop */
-.demo { position: relative; margin: 52px auto 0; max-width: 980px; border-radius: 22px; padding: 1px; background: linear-gradient(140deg, rgba(255,122,61,0.7), rgba(255,255,255,0.08) 40%, rgba(255,179,92,0.55)); box-shadow: 0 50px 120px -40px rgba(255,122,61,0.5); text-align: left; }
-.stage { position: relative; border-radius: 21px; background: #17130f; overflow: hidden; aspect-ratio: 16 / 9.4; font-size: 13px; container-type: inline-size; }
-.xbar { display: flex; align-items: center; gap: 10px; height: 9%; padding: 0 3%; background: #1f1a15; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: clamp(9px, 1.5cqw, 13px); }
-.xbar b { color: var(--text); font-weight: 600; }
-.xbar .crumb { opacity: .6; }
-.files { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3.2% 2.4%; padding: 4% 3.4%; }
-.tile { text-align: center; color: var(--text-2); font-size: clamp(8px, 1.35cqw, 12px); border-radius: 8px; padding: 6% 4% 4%; border: 1px solid transparent; }
-.tile i { display: block; aspect-ratio: 4 / 3; border-radius: 6px; margin-bottom: 7%; background-size: cover; }
-.tile.sel { animation: sel 11s infinite; }
-.tile.new { animation: appear 11s infinite; opacity: 0; }
-.tile.new span { color: var(--b); font-weight: 600; }
-.t1 i { background: linear-gradient(135deg, #ff9a5a, #c2410c 60%, #7c2d12); } .t2 i { background: linear-gradient(160deg, #38bdf8, #0e7490 55%, #134e4a); }
-.t3 i { background: linear-gradient(200deg, #fde68a, #f59e0b 50%, #b45309); } .t4 i { background: linear-gradient(135deg, #a7f3d0, #059669 60%, #064e3b); }
-.t5 i { background: linear-gradient(170deg, #fecaca, #e11d48 55%, #881337); } .t6 i { background: linear-gradient(135deg, #c4b5fd, #6d28d9 60%, #2e1065); }
-.menu, .fly { position: absolute; background: rgba(38,33,29,0.97); border: 1px solid var(--line-2); border-radius: 10px; padding: 0.7%; box-shadow: 0 24px 60px rgba(0,0,0,.55); font-size: clamp(8px, 1.42cqw, 13px); color: var(--text); opacity: 0; }
-.menu { left: 30%; top: 30%; width: 29%; animation: menu 11s infinite; }
-.fly { left: 59.6%; top: 49%; width: 15%; animation: fly 11s infinite; }
-.mi { display: flex; align-items: center; gap: 7%; padding: 4% 6%; border-radius: 6px; white-space: nowrap; }
-.mi img { width: 1.25em; height: 1.25em; border-radius: 3px; }
-.mi u { text-decoration: none; margin-left: auto; opacity: .55; }
-.mi.dim { color: var(--text-2); }
-.mi.hot { animation: hot 11s infinite; } .fly .mi.hot { animation-name: hot2; }
-.sep { height: 1px; background: var(--line-2); margin: 3% 4%; }
-.pointer { position: absolute; left: 0; top: 0; width: 2.2%; z-index: 5; animation: pointer 11s infinite var(--ease); filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
-.toast { position: absolute; right: 3%; bottom: 5%; display: flex; align-items: center; gap: 3.5%; width: 47%; padding: 2.2% 2.6%; border-radius: 14px; background: #fff; color: #17130f; box-shadow: 0 18px 50px rgba(0,0,0,.5); font-size: clamp(8px, 1.42cqw, 13.5px); opacity: 0; animation: toast 11s infinite var(--ease); }
-.toast .ok { width: 2.5em; height: 2.5em; border-radius: 50%; background: #0f9960; color: #fff; display: grid; place-items: center; flex: none; }
-.toast .ok svg { width: 55%; }
-.toast b { display: block; font-weight: 700; } .toast span { color: #6b625a; white-space: nowrap; }
-.toast em { margin-left: auto; font-style: normal; font-weight: 700; background: #dc5a21; color: #fff; padding: 2.6% 4%; border-radius: 9px; white-space: nowrap; }
-@keyframes sel { 0%, 6% { background: transparent; border-color: transparent; } 9%, 92% { background: rgba(255,138,69,0.16); border-color: rgba(255,138,69,0.5); } 100% { background: transparent; border-color: transparent; } }
-@keyframes menu { 0%, 14% { opacity: 0; transform: scale(.97); } 17%, 43% { opacity: 1; transform: none; } 46%, 100% { opacity: 0; } }
-@keyframes fly { 0%, 27% { opacity: 0; transform: translateX(-6px); } 30%, 43% { opacity: 1; transform: none; } 46%, 100% { opacity: 0; } }
-@keyframes hot { 0%, 23% { background: transparent; } 25%, 100% { background: rgba(255,255,255,0.09); } }
-@keyframes hot2 { 0%, 36% { background: transparent; } 38%, 100% { background: rgba(255,138,69,0.3); } }
-@keyframes pointer { 0% { transform: translate(3180%, 1780%); } 9%, 14% { transform: translate(1364%, 667%); } 24%, 29% { transform: translate(2180%, 1490%); } 37%, 43% { transform: translate(2910%, 1420%); } 60%, 100% { transform: translate(3270%, 1700%); } }
-@keyframes toast { 0%, 47% { opacity: 0; transform: translateY(14px); } 51%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; } }
-@keyframes appear { 0%, 49% { opacity: 0; transform: scale(.9); } 53%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .menu, .fly, .pointer { display: none; } .toast, .tile.new { animation: none; opacity: 1; } .tile.sel { animation: none; background: rgba(255,138,69,0.16); border-color: rgba(255,138,69,0.5); } }
+/* the video: plays silently on a loop, click for sound */
+.film { position: relative; margin: 50px auto 0; max-width: 1000px; border-radius: 22px; overflow: hidden; background: #f3ede8; border: 1px solid var(--line); box-shadow: 0 40px 90px -40px rgba(120,50,15,.38); cursor: pointer; }
+.film video { width: 100%; aspect-ratio: 16 / 9; }
+.film .sound { position: absolute; right: 18px; top: 18px; display: flex; align-items: center; gap: 12px; padding: 12px 22px 12px 14px; border-radius: 999px; background: rgba(29,20,16,.86); color: #fff; font: 700 15.5px Inter, system-ui, sans-serif; border: 0; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0,0,0,.25); white-space: nowrap; }
+.film .sound b { width: 34px; height: 34px; border-radius: 50%; background: var(--a); display: grid; place-items: center; }
+.film .sound b svg { width: 14px; height: 14px; margin-left: 2px; }
+.film.playing .sound { display: none; }
+.film.playing { cursor: default; }
+@media (max-width: 620px) { .film .sound { right: 10px; top: 10px; padding: 8px 16px 8px 10px; font-size: 14px; } .film .sound b { width: 28px; height: 28px; } }
 
-/* proof strip */
-.proof { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 44px; }
-.proof div { padding: 18px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg-2); text-align: center; }
-.proof b { display: block; font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -0.03em; font-weight: 800; }
-.proof span { color: var(--text-2); font-size: 14px; }
-@media (max-width: 760px) { .proof { grid-template-columns: 1fr 1fr; } }
-
-/* sections */
-section { padding: 92px 0; }
-.eyebrow { color: var(--b); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
-h2 { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.08; letter-spacing: -0.035em; margin: 12px 0 16px; font-weight: 800; }
-.sub { color: var(--text-2); font-size: 18px; max-width: 640px; }
+section { padding: 84px 0; }
+h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.035em; margin: 0 0 14px; font-weight: 800; }
+.sub { color: var(--text-2); font-size: 18px; max-width: 600px; }
 .center { text-align: center; } .center .sub { margin: 0 auto; }
 
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 48px; }
-.step { padding: 28px; border-radius: var(--r); background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); }
-.step .n { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; background: rgba(255,122,61,0.16); color: #ffc7a3; border: 1px solid rgba(255,122,61,0.42); margin-bottom: 18px; }
-.step h3 { margin: 0 0 8px; font-size: 21px; letter-spacing: -0.02em; }
-.step p { margin: 0; color: var(--text-2); }
-@media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px; }
+.step { padding: 26px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); }
+.step .n { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; background: var(--a-soft); color: var(--a); margin-bottom: 14px; }
+.step h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.015em; }
+.step p { margin: 0; color: var(--text-2); font-size: 15.5px; }
+.also { margin: 22px auto 0; max-width: 760px; text-align: center; color: var(--text-2); font-size: 16px; }
+.also b { color: var(--text); }
+@media (max-width: 820px) { .steps { grid-template-columns: 1fr; } }
 
-.shot { margin-top: 56px; border-radius: 18px; overflow: hidden; border: 1px solid var(--line-2); box-shadow: 0 40px 100px -40px rgba(0,0,0,0.9); }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 26px auto 0; max-width: 820px; }
+.chips span { padding: 7px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-weight: 600; font-size: 14.5px; color: var(--text-2); }
 
-.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 48px; }
-.f { padding: 26px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); transition: border-color .2s, transform .2s var(--ease); }
-.f:hover { border-color: rgba(255,122,61,0.45); transform: translateY(-2px); }
-.f .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--prism); margin-bottom: 16px; box-shadow: 0 10px 30px -10px rgba(255,122,61,0.8); }
-.f .ic svg { width: 22px; height: 22px; color: #1c0d05; }
-.f h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -0.015em; }
-.f p { margin: 0; color: var(--text-2); font-size: 15px; }
-@media (max-width: 960px) { .features { grid-template-columns: 1fr 1fr; } } @media (max-width: 620px) { .features { grid-template-columns: 1fr; } }
+.dl { margin: 36px auto 0; max-width: 640px; padding: 34px; border-radius: 24px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 30px 70px -40px rgba(120,50,15,.35); text-align: center; }
+.dl img { width: 76px; height: 76px; margin: 0 auto 14px; }
+.dl h3 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+.dl .meta { color: var(--text-3); font-size: 14.5px; margin: 4px 0 22px; }
+.dl ol { text-align: left; margin: 24px auto 0; padding: 18px 22px 18px 40px; border-radius: 14px; background: var(--soft); color: var(--text-2); font-size: 15px; display: grid; gap: 6px; max-width: 520px; }
+.dl ol b { color: var(--text); }
+@media (max-width: 620px) { .dl { padding: 26px 18px; } .dl .btn { width: 100%; } }
 
-/* formats */
-.formats { margin-top: 44px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--panel); }
-.frow { display: grid; grid-template-columns: 170px 1fr 1fr; gap: 18px; padding: 18px 24px; border-top: 1px solid var(--line); align-items: baseline; }
-.frow:first-child { border-top: 0; color: var(--text-3); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 14px 24px; }
-.frow b { font-size: 17px; } .frow span { color: var(--text-2); font-size: 15px; }
-@media (max-width: 760px) { .frow { grid-template-columns: 1fr; gap: 4px; } .frow:first-child { display: none; } .frow span:nth-child(2)::before { content: "From  "; color: var(--text-3); } .frow span:nth-child(3)::before { content: "To  "; color: var(--text-3); } }
-
-/* compare */
-.compare { margin-top: 44px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
-.crow { display: grid; grid-template-columns: 1.2fr 1fr 1fr; }
-.crow > div { padding: 16px 22px; border-top: 1px solid var(--line); font-size: 15.5px; }
-.crow:first-child > div { border-top: 0; font-weight: 700; font-size: 15px; background: var(--panel); }
-.crow > div:nth-child(2) { background: rgba(255,122,61,0.07); }
-.crow > div:first-child { color: var(--text-2); }
-.yes { color: var(--ok); font-weight: 600; } .no { color: var(--text-3); }
-@media (max-width: 620px) { .crow > div { padding: 12px 12px; font-size: 13.5px; } }
-
-/* download */
-#download { position: relative; }
-#download::before { content: ""; position: absolute; inset: 0; background: radial-gradient(700px 380px at 50% 0%, rgba(255,122,61,0.16), transparent 70%); pointer-events: none; }
-.dl { position: relative; margin: 44px auto 0; max-width: 760px; padding: 34px; border-radius: 24px; background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid rgba(255,122,61,0.5); box-shadow: 0 0 0 4px rgba(255,122,61,0.1); text-align: center; }
-.dl img { width: 72px; height: 72px; margin: 0 auto 14px; filter: drop-shadow(0 14px 26px rgba(255,122,61,.4)); }
-.dl h3 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
-.dl .meta { color: var(--text-3); font-size: 14px; margin: 4px 0 22px; }
-.dl .btn { min-width: 280px; }
-.install { position: relative; margin: 26px auto 0; max-width: 760px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.install div { padding: 22px 24px; border-radius: 16px; background: var(--bg-2); border: 1px solid var(--line); }
-.install h4 { margin: 0 0 10px; font-size: 15px; }
-.install ol { margin: 0; padding-left: 20px; color: var(--text-2); font-size: 14.5px; display: grid; gap: 6px; }
-.install b { color: var(--text); }
-@media (max-width: 760px) { .install { grid-template-columns: 1fr; } .dl { padding: 26px 18px; } .dl .btn { min-width: 0; width: 100%; } }
-
-/* open source */
-.oss { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; padding: 34px; border-radius: 24px; border: 1px solid var(--line); background: var(--panel); }
-.oss h2 { font-size: clamp(26px, 3.2vw, 38px); margin-top: 8px; }
-.oss p { color: var(--text-2); margin: 0 0 20px; }
-.oss ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; color: var(--text-2); font-size: 15px; }
-.oss li { display: flex; gap: 10px; } .oss li::before { content: "✓"; color: var(--ok); font-weight: 700; }
-@media (max-width: 860px) { .oss { grid-template-columns: 1fr; padding: 26px 20px; } }
-
-/* faq */
-.faq { max-width: 780px; margin: 40px auto 0; display: grid; gap: 10px; }
+.faq { max-width: 720px; margin: 34px auto 0; display: grid; gap: 10px; }
 details { border: 1px solid var(--line); background: var(--panel); border-radius: 16px; padding: 4px 22px; }
-summary { cursor: pointer; list-style: none; padding: 16px 0; font-weight: 700; font-size: 17px; display: flex; justify-content: space-between; gap: 16px; }
+summary { cursor: pointer; list-style: none; padding: 15px 0; font-weight: 700; font-size: 16.5px; display: flex; justify-content: space-between; gap: 16px; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; color: var(--text-3); font-weight: 500; font-size: 22px; line-height: 1; }
 details[open] summary::after { content: "–"; }
-details p { margin: 0 0 18px; color: var(--text-2); }
+details p { margin: 0 0 16px; color: var(--text-2); font-size: 15.5px; }
 
-.final { text-align: center; padding: 110px 0 120px; }
-.final h2 { font-size: clamp(34px, 5.4vw, 64px); }
-footer { border-top: 1px solid var(--line); padding: 30px 0 40px; color: var(--text-3); font-size: 13px; }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--text-3); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; align-items: center; }
 footer a { text-decoration: underline; }
-
-.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
-.reveal.in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+footer .star { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 600; }
+footer .star svg { width: 15px; height: 15px; color: #e8a200; }
 </style>
 </head>
 <body>
 
 <nav><div class="wrap">
-  <a class="brand" href="#"><img src="media/icon.png" alt="">Morph</a>
-  <div class="navlinks"><a href="#how">How it works</a><a href="#features">Features</a><a href="#formats">Formats</a><a href="#faq">FAQ</a><a data-repo href="#">GitHub</a></div>
+  <a class="brand" href="#"><img src="media/logo.svg" alt="">RightClick Convert</a>
+  <div class="navlinks"><a href="#how">How it works</a><a href="#faq">FAQ</a><a data-repo href="#">GitHub</a></div>
   <a class="btn primary sm" href="#download">Download free</a>
 </div></nav>
 
 <header class="hero"><div class="wrap">
-  <span class="pill"><i></i>Free for Windows 10 &amp; 11 · Open source</span>
-  <h1>Right-click.<br><span class="grad">Convert. Done.</span></h1>
-  <p class="lead">Morph puts <b>Convert</b> and <b>Compress</b> in the Windows right-click menu. Pick a format and the new file appears next to the original, in seconds. No website, no uploading, no limits.</p>
+  <span class="pill"><i></i>Free for Windows 10 &amp; 11 · No ads, no uploads</span>
+  <h1>Right-click.<br><span>Convert. Done.</span></h1>
+  <p class="lead">Turn photos, videos, audio and documents into the format you need, or make them smaller, straight from your folder.</p>
   <div class="ctas">
-    <a class="btn primary" data-download href="#download">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a>
-    <a class="btn" href="#how">See how it works</a>
+    <a class="btn primary" data-download href="#download"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a>
+    <a class="btn" href="#film" id="watch"><svg viewBox="0 0 20 20"><path d="M7 5v10l8-5z" fill="currentColor"/></svg>Watch the 30-second video</a>
   </div>
-  <p class="fine" id="heroFine">Free forever · 50 MB · No account, no ads, nothing uploaded</p>
+  <p class="fine" id="heroFine">Free forever · 50 MB · No account</p>
 
-  <div class="demo" aria-hidden="true"><div class="stage">
-    <div class="xbar"><span class="crumb">This PC ›</span><span class="crumb">Pictures ›</span><b>Trip to the coast</b></div>
-    <div class="files">
-      <div class="tile t1 sel"><i></i><span>IMG_4120</span></div>
-      <div class="tile t2 sel"><i></i><span>IMG_4121</span></div>
-      <div class="tile t3 sel"><i></i><span>IMG_4122</span></div>
-      <div class="tile t4"><i></i><span>IMG_4123</span></div>
-      <div class="tile t5"><i></i><span>IMG_4124</span></div>
-      <div class="tile t6"><i></i><span>IMG_4125</span></div>
-      <div class="tile t1 new"><i></i><span>IMG_4120 (WEBP)</span></div>
-      <div class="tile t2 new"><i></i><span>IMG_4121 (WEBP)</span></div>
-      <div class="tile t3 new"><i></i><span>IMG_4122 (WEBP)</span></div>
-    </div>
-    <div class="menu">
-      <div class="mi dim">Open</div><div class="mi dim">Share</div><div class="mi dim">Copy as path</div>
-      <div class="sep"></div>
-      <div class="mi"><img src="media/compress.png" alt="">Compress with Morph<u>›</u></div>
-      <div class="mi hot"><img src="media/icon.png" alt="">Convert with Morph<u>›</u></div>
-      <div class="sep"></div>
-      <div class="mi dim">Show more options</div>
-    </div>
-    <div class="fly">
-      <div class="mi">JPG</div><div class="mi">PNG</div><div class="mi hot">WebP</div><div class="mi">AVIF</div><div class="mi">PDF</div>
-    </div>
-    <svg class="pointer" viewBox="0 0 20 24"><path d="M2 1.5v18l4.8-4.4 3.3 7.4 3.2-1.4-3.3-7.3H16z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>
-    <div class="toast"><div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-      <div><b>3 files converted to WebP</b><span>8.4 MB → 1.5 MB · 82% smaller</span></div><em>Show in folder</em></div>
-  </div></div>
-
-  <div class="proof">
-    <div class="reveal"><b>2 seconds</b><span>24 photos converted to WebP</span></div>
-    <div class="reveal"><b>40+ formats</b><span>images, video, audio, PDF, Office</span></div>
-    <div class="reveal"><b>0 uploads</b><span>every file stays on your PC</span></div>
-    <div class="reveal"><b>$0</b><span>no account, no ads, no limits</span></div>
+  <div class="film" id="film">
+    <video id="vid" src="media/rightclick-convert.mp4" poster="media/poster.jpg" muted loop playsinline autoplay preload="auto" aria-label="A 30-second video showing how RightClick Convert works"></video>
+    <button class="sound" id="sound" type="button"><b><svg viewBox="0 0 14 14"><path d="M3 1.5v11L12 7z" fill="#fff"/></svg></b>Play with sound</button>
   </div>
 </div></header>
 
 <section id="how"><div class="wrap">
-  <div class="center reveal">
-    <div class="eyebrow">How it works</div>
-    <h2>Three clicks. <span class="grad">No new app to learn.</span></h2>
-    <p class="sub">You already know how to right-click. That is the whole tutorial.</p>
+  <div class="center">
+    <h2>How to use it</h2>
+    <p class="sub">No new app to learn. If you can right-click, you already know how.</p>
   </div>
   <div class="steps">
-    <div class="step reveal"><div class="n">1</div><h3>Right-click your files</h3><p>One file, fifty files or a whole folder, right where they already are in File Explorer.</p></div>
-    <div class="step reveal"><div class="n">2</div><h3>Pick what you want</h3><p><b>Convert with Morph</b> shows only the formats that make sense for those files. <b>Compress with Morph</b> shrinks them: light, balanced, max, or to an exact size.</p></div>
-    <div class="step reveal"><div class="n">3</div><h3>It is already done</h3><p>The new file lands beside the original, clearly named. A small card tells you how much space you saved. Your originals are never touched.</p></div>
+    <div class="step"><div class="n">1</div><h3>Select your files</h3><p>One file, a whole batch, or a folder, right where they are in File Explorer.</p></div>
+    <div class="step"><div class="n">2</div><h3>Right-click → RightClick Convert</h3><p>You only see the formats that make sense for those files.</p></div>
+    <div class="step"><div class="n">3</div><h3>Pick a format</h3><p>The new files appear next to the originals, named so you can tell them apart. Your originals are never changed.</p></div>
   </div>
-  <div class="shot reveal"><img src="media/app.png" alt="The Morph app with a list of photos, a row of format buttons and a compression control" loading="lazy" width="1750" height="1225"></div>
-  <p class="fine center reveal" style="margin-top:16px">Want more control? Open the app: drop files in, choose a format, a compression level and where to save.</p>
-</div></section>
-
-<section id="features"><div class="wrap">
-  <div class="center reveal">
-    <div class="eyebrow">Features</div>
-    <h2>Everything those converter websites do, <span class="grad">without the website</span></h2>
-    <p class="sub">Built for the moment you just need this file to be that file.</p>
-  </div>
-  <div class="features">
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div><h3>Bulk, by default</h3><p>Select as many files as you like. Morph uses every core of your PC and converts them side by side.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v6M12 21v-6M5 12h14M9 6l3 3 3-3M9 18l3-3 3 3"/></svg></div><h3>Fit it under 10 MB</h3><p>Email limit? Pick the files, type the size, and Morph finds the best quality that fits the whole set under it.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>Properly fast</h3><p>24 photos to WebP in about two seconds. Video uses your graphics card when it can. Many jobs finish before the menu closes.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Private by design</h3><p>Nothing is uploaded, ever. Contracts, IDs and family photos never leave your computer. It works with no internet at all.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M17 14l3 3-3 3"/></svg></div><h3>Convert and compress at once</h3><p>Turn a 12 MB photo into a 900 KB WebP in one step, or squeeze a video for sharing without choosing a single codec.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></div><h3>Names you can read</h3><p>Windows hides file endings, so Morph names the new file <b>photo (JPG)</b>. You always know which one is which.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></div><h3>Originals stay safe</h3><p>Morph never changes or overwrites a file. If something fails, it quietly tries again before bothering you.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M4 15l4-4 4 4 3-3 5 5"/></svg></div><h3>iPhone photos, sorted</h3><p>HEIC, JFIF, WebP, AVIF: the formats Windows apps refuse to open become plain JPG or PNG in one click.</p></div>
-    <div class="f reveal"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Not running in the background</h3><p>Nothing starts with Windows and nothing sits in the tray. Morph wakes up when you right-click and leaves when it is done.</p></div>
+  <p class="also">Need it smaller? Choose <b>RightClick Compress</b>: light, balanced, max, or make everything fit under a size, like 10 MB for an email.</p>
+  <div class="chips" aria-label="Formats">
+    <span>JPG</span><span>PNG</span><span>HEIC</span><span>JFIF</span><span>WebP</span><span>AVIF</span><span>PDF</span><span>MP4</span><span>MOV</span><span>MP3</span><span>WAV</span><span>Word</span><span>Excel</span><span>PowerPoint</span><span>and 25 more</span>
   </div>
 </div></section>
 
-<section id="formats"><div class="wrap">
-  <div class="center reveal">
-    <div class="eyebrow">Formats</div>
-    <h2>If you have it, <span class="grad">Morph probably reads it</span></h2>
-  </div>
-  <div class="formats reveal">
-    <div class="frow"><span>Kind</span><span>From</span><span>To</span></div>
-    <div class="frow"><b>Images</b><span>JPG, JFIF, PNG, WebP, AVIF, HEIC, GIF, BMP, TIFF, ICO, TGA, SVG</span><span>JPG, PNG, WebP, AVIF, PDF, GIF, BMP, TIFF, ICO</span></div>
-    <div class="frow"><b>Video</b><span>MP4, MOV, MKV, WebM, AVI, WMV, M4V, MPG, FLV, 3GP</span><span>MP4, WebM, MOV, MKV, GIF, or just the audio</span></div>
-    <div class="frow"><b>Audio</b><span>MP3, WAV, FLAC, M4A, AAC, OGG, Opus, WMA, AIFF</span><span>MP3, M4A, WAV, FLAC, OGG, Opus</span></div>
-    <div class="frow"><b>PDF</b><span>PDF</span><span>JPG, PNG, WebP, text, Word. Plus merge and compress.</span></div>
-    <div class="frow"><b>Office</b><span>Word, Excel, PowerPoint</span><span>PDF, text, HTML, CSV, images. Uses your own copy of Office.</span></div>
-  </div>
-</div></section>
-
-<section><div class="wrap">
-  <div class="center reveal">
-    <div class="eyebrow">Why not a website?</div>
-    <h2>Online converters make you <span class="grad">pay with your files</span></h2>
-  </div>
-  <div class="compare reveal">
-    <div class="crow"><div></div><div>Morph</div><div>Converter websites</div></div>
-    <div class="crow"><div>Where your files go</div><div class="yes">Nowhere. They stay on your PC.</div><div class="no">Uploaded to someone's server</div></div>
-    <div class="crow"><div>Limits</div><div class="yes">None</div><div class="no">File size and daily caps</div></div>
-    <div class="crow"><div>Cost</div><div class="yes">Free, all of it</div><div class="no">Free tier, then a subscription</div></div>
-    <div class="crow"><div>Ads and pop-ups</div><div class="yes">None</div><div class="no">Usually plenty</div></div>
-    <div class="crow"><div>50 files at once</div><div class="yes">One right-click</div><div class="no">Upload, wait, download, unzip</div></div>
-    <div class="crow"><div>Without internet</div><div class="yes">Works</div><div class="no">Does not</div></div>
-  </div>
-</div></section>
-
-<section id="download"><div class="wrap">
-  <div class="center reveal">
-    <div class="eyebrow">Download</div>
-    <h2>Get Morph <span class="grad">free</span></h2>
-    <p class="sub">One small download. Installed in a few seconds, with no administrator password.</p>
-  </div>
-  <div class="dl reveal">
-    <img src="media/icon.png" alt="">
-    <h3>Morph for Windows</h3>
+<section id="download" style="padding-top:20px"><div class="wrap">
+  <div class="dl">
+    <img src="media/logo.svg" alt="">
+    <h3>RightClick Convert for Windows</h3>
     <div class="meta">Windows 10 &amp; 11 · 50 MB · Free</div>
-    <a class="btn primary" data-download href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download Morph-Setup.exe</span></a>
-    <p class="fine" id="dlFine">No account. No ads. Remove it any time from Windows Settings.</p>
-  </div>
-  <div class="install">
-    <div class="reveal"><h4>Installing</h4><ol>
-      <li>Click <b>Download</b> and open <b>Morph-Setup.exe</b>.</li>
-      <li>If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>. Morph is an independent app without a paid Microsoft signature.</li>
-      <li>Morph installs in a few seconds and opens a short welcome screen.</li></ol></div>
-    <div class="reveal"><h4>Your first conversion</h4><ol>
-      <li>Leave <b>Add Morph to the right-click menu</b> switched on.</li>
-      <li>Right-click any photo, video or document in File Explorer.</li>
-      <li>Choose <b>Convert with Morph</b> and pick a format. On Windows 11 it may sit under <b>Show more options</b>.</li></ol></div>
+    <a class="btn primary" data-download href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download</span></a>
+    <ol>
+      <li>Open <b>RightClick-Convert-Setup.exe</b>. It installs in a few seconds, no admin password.</li>
+      <li>If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
+      <li>Right-click any file and choose <b>RightClick Convert</b>. On some PCs it's under <b>Show more options</b>.</li>
+    </ol>
   </div>
 </div></section>
 
-<section><div class="wrap">
-  <div class="oss reveal">
-    <div>
-      <div class="eyebrow">Open source</div>
-      <h2>Free because it should be</h2>
-      <p>Converting a file is not worth a subscription. Morph is open source, so anyone can check exactly what it does with their files. If it saves you time, a star on GitHub helps other people find it.</p>
-      <a class="btn" data-repo href="#"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Star Morph on GitHub</a>
-    </div>
-    <ul>
-      <li>No tracking, no analytics, no sign-in</li>
-      <li>Read the code, build it yourself</li>
-      <li>Built on FFmpeg, PDFium and Rust</li>
-      <li>Report a bug or ask for a format</li>
-    </ul>
-  </div>
-</div></section>
-
-<section id="faq"><div class="wrap">
-  <div class="center reveal"><div class="eyebrow">FAQ</div><h2>Questions</h2></div>
+<section id="faq" style="padding-top:30px"><div class="wrap">
+  <h2 class="center">Questions</h2>
   <div class="faq">
-    <details class="reveal"><summary>Is Morph really free?</summary><p>Yes. There is no paid version, no trial, no account and no ads. Morph is open source and will stay free.</p></details>
-    <details class="reveal"><summary>Do my files get uploaded anywhere?</summary><p>No. Every conversion happens on your own computer. Morph does not send your files, or anything about them, anywhere. It works with the internet switched off.</p></details>
-    <details class="reveal"><summary>Why does Windows show a warning when I install it?</summary><p>Windows shows "Windows protected your PC" for any app that has not bought a code-signing certificate from Microsoft's partners. Click <b>More info</b>, then <b>Run anyway</b>. The code is public, so you do not have to take our word for what it does.</p></details>
-    <details class="reveal"><summary>Does it slow down my PC or run at startup?</summary><p>No. Morph is not a background program. Nothing starts with Windows. It only runs for the few seconds a conversion takes, then closes.</p></details>
-    <details class="reveal"><summary>Where is it in the Windows 11 menu?</summary><p>Right-click a file and look for <b>Convert with Morph</b> and <b>Compress with Morph</b>. On some Windows 11 PCs they appear after you click <b>Show more options</b> at the bottom of the menu (or hold Shift while you right-click).</p></details>
-    <details class="reveal"><summary>Can it open iPhone photos (HEIC)?</summary><p>Yes. Right-click a HEIC photo and convert it to JPG or PNG. It also handles JFIF, WebP and AVIF, the other formats that often refuse to open.</p></details>
-    <details class="reveal"><summary>Do I need Microsoft Office?</summary><p>Only for Word, Excel and PowerPoint files, and for turning a PDF into a Word document. Morph uses the copy of Office on your PC for those. Images, video, audio and everything else about PDFs work without it.</p></details>
-    <details class="reveal"><summary>How do I remove it?</summary><p>Open Windows <b>Settings → Apps → Installed apps</b>, find Morph and choose Uninstall. That removes the app, the shortcuts and the right-click menu.</p></details>
+    <details><summary>Is it really free?</summary><p>Yes. No paid version, no trial, no account and no ads. It's open source and will stay free.</p></details>
+    <details><summary>Do my files get uploaded?</summary><p>No. Everything happens on your own computer, and it works with the internet switched off.</p></details>
+    <details><summary>Why does Windows show a warning when I install it?</summary><p>Windows warns about any app that hasn't paid for a code-signing certificate. Click <b>More info</b>, then <b>Run anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
+    <details><summary>Do I need Microsoft Office?</summary><p>Only to convert Word, Excel and PowerPoint files, or a PDF into Word. Everything else works without it.</p></details>
   </div>
 </div></section>
-
-<div class="final"><div class="wrap reveal">
-  <h2>The next file you need to convert<br><span class="grad">is a right-click away.</span></h2>
-  <div class="ctas" style="margin-top:28px"><a class="btn primary" data-download href="#download"><span>Download Morph free</span></a></div>
-  <p class="fine">Windows 10 &amp; 11 · 50 MB · No account</p>
-</div></div>
 
 <footer><div class="wrap">
-  <span>© Morph. Free and open source (GPL v3). · <a href="privacy.html">Privacy</a> · <a data-repo href="#">Source code</a></span>
-  <span>Built on FFmpeg, PDFium and Rust. Not affiliated with Microsoft.</span>
+  <span>© RightClick Convert · Free and open source · <a href="privacy.html">Privacy</a></span>
+  <a class="star" data-repo href="#"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Like it? Star it on GitHub</a>
 </div></footer>
 
 <script>
-// ---- where things live: change these two lines if the repository moves
-const REPO = 'https://github.com/otterholte/morph';
-const DOWNLOAD = REPO + '/releases/latest/download/Morph-Setup.exe';
-
+const REPO = 'https://github.com/otterholte/rightclick-convert';
+const DOWNLOAD = REPO + '/releases/latest/download/RightClick-Convert-Setup.exe';
 document.querySelectorAll('[data-repo]').forEach((a) => { a.href = REPO; a.target = '_blank'; a.rel = 'noopener'; });
 const onWindows = /Windows/.test(navigator.userAgent);
-document.querySelectorAll('[data-download]').forEach((a) => {
-  // On a Windows PC every download button downloads. Anywhere else it leads
-  // to the download section, which explains that Morph is a Windows app.
-  if (onWindows) a.href = DOWNLOAD;
-  else if (a.closest('.dl')) a.href = DOWNLOAD;
-});
-if (!onWindows) {
-  document.getElementById('heroFine').textContent = 'Morph is for Windows 10 & 11. Open this page on your PC to install it.';
-  document.getElementById('dlFine').textContent = 'You are not on a Windows PC right now. Download it there, or save this link for later.';
+document.querySelectorAll('[data-download]').forEach((a) => { if (onWindows || a.closest('.dl')) a.href = DOWNLOAD; });
+if (!onWindows) document.getElementById('heroFine').textContent = 'For Windows 10 & 11. Open this page on your PC to install it.';
+
+// The video loops silently; a click restarts it with sound and controls.
+const film = document.getElementById('film'), vid = document.getElementById('vid');
+function withSound() {
+  if (film.classList.contains('playing')) return;
+  film.classList.add('playing');
+  vid.loop = false; vid.muted = false; vid.controls = true; vid.currentTime = 0; vid.play();
 }
-// reveal on scroll
-const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
-document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+film.addEventListener('click', withSound);
+document.getElementById('watch').addEventListener('click', (e) => { e.preventDefault(); film.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(withSound, 350); });
+vid.addEventListener('ended', () => { vid.controls = false; vid.muted = true; vid.loop = true; film.classList.remove('playing'); vid.play(); });
+// Respect people who prefer less motion: no autoplay, just the poster.
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { vid.removeAttribute('autoplay'); vid.pause(); }
 </script>
 </body>
 </html>

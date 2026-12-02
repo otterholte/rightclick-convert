@@ -2760,76 +2760,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "morph"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "morph-engine",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "windows-sys 0.61.2",
- "winreg",
-]
-
-[[package]]
-name = "morph-catalog"
-version = "1.0.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "morph-engine"
-version = "1.0.0"
-dependencies = [
- "anyhow",
- "fast_image_resize",
- "flate2",
- "image",
- "imagequant",
- "jpeg-encoder",
- "lopdf",
- "morph-catalog",
- "oxipng",
- "pdfium-render",
- "quick-xml",
- "ravif",
- "rayon",
- "resvg",
- "rgb",
- "serde",
- "serde_json",
- "tiff",
- "webp",
- "windows-sys 0.61.2",
- "winreg",
- "zip",
-]
-
-[[package]]
-name = "morph-setup"
-version = "1.0.0"
-dependencies = [
- "tauri-winres",
- "windows",
- "zip",
-]
-
-[[package]]
-name = "morph-shell"
-version = "1.0.0"
-dependencies = [
- "morph-catalog",
- "windows",
- "windows-core",
-]
-
-[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3777,6 +3707,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcc-catalog"
+version = "1.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "rcc-engine"
+version = "1.1.0"
+dependencies = [
+ "anyhow",
+ "fast_image_resize",
+ "flate2",
+ "image",
+ "imagequant",
+ "jpeg-encoder",
+ "lopdf",
+ "oxipng",
+ "pdfium-render",
+ "quick-xml",
+ "ravif",
+ "rayon",
+ "rcc-catalog",
+ "resvg",
+ "rgb",
+ "serde",
+ "serde_json",
+ "tiff",
+ "webp",
+ "windows-sys 0.61.2",
+ "winreg",
+ "zip",
+]
+
+[[package]]
+name = "rcc-setup"
+version = "1.1.0"
+dependencies = [
+ "tauri-winres",
+ "windows",
+ "zip",
+]
+
+[[package]]
+name = "rcc-shell"
+version = "1.1.0"
+dependencies = [
+ "rcc-catalog",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3944,6 +3927,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "rightclick-convert"
+version = "1.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "rcc-engine",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "windows-sys 0.61.2",
+ "winreg",
 ]
 
 [[package]]

@@ -1,8 +1,8 @@
 [package]
-name = "morph-setup"
+name = "rcc-setup"
 version.workspace = true
 edition.workspace = true
-description = "Morph installer"
+description = "RightClick Convert installer"
 build = "build.rs"
 
 [dependencies]

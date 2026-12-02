@@ -1,4 +1,4 @@
-"""Builds testdata/in: one realistic sample of every format Morph reads."""
+"""Builds testdata/in: one realistic sample of every format RightClick Convert reads."""
 import math, os, random, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter

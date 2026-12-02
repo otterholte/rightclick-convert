@@ -1,5 +1,5 @@
-// Drives a running Morph window through WebView2's debugging port, for tests.
-//   set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 and start morph.exe, then:
+// Drives a running RightClick Convert window through WebView2's debugging port, for tests.
+//   set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 and start rightclick-convert.exe, then:
 //   node scripts/cdp.mjs 9333 shot out.png
 //   node scripts/cdp.mjs 9333 eval "document.title"
 const [port, cmd, arg, match] = process.argv.slice(2);
@@ -14,7 +14,7 @@ async function target() {
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error("no debuggable Morph window found");
+  throw new Error("no debuggable RightClick Convert window found");
 }
 
 const page = await target();

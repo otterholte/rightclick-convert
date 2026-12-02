@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RightClick Convert · 30-second demo</title>
+<!--
+  The demo video, drawn as one page. render(t) puts every element where it
+  belongs at time t (seconds), so frames can be captured one by one and lined
+  up exactly with the voiceover. Open it in a browser and press play to preview.
+-->
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; }
+body { background: #fbf7f3; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #1f1612; -webkit-font-smoothing: antialiased; }
+.abs { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+#bg1, #bg2 { width: 1100px; height: 1100px; border-radius: 50%; filter: blur(40px); }
+#bg1 { background: radial-gradient(circle, rgba(255,160,100,.30), rgba(255,160,100,0) 65%); }
+#bg2 { background: radial-gradient(circle, rgba(255,205,150,.32), rgba(255,205,150,0) 65%); }
+
+/* captions */
+#cap { left: 50%; top: 968px; transform: translateX(-50%); display: flex; justify-content: center; width: 1600px; }
+#cap span { background: rgba(255,255,255,.94); border: 1px solid rgba(60,30,10,.08); box-shadow: 0 10px 30px rgba(60,30,10,.10); padding: 14px 28px; border-radius: 16px; font: 500 32px/1.25 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #2a1d16; letter-spacing: -0.01em; white-space: nowrap; }
+
+/* corner brand */
+#brand { left: 40px; top: 30px; display: flex; align-items: center; gap: 14px; padding: 10px 22px 10px 12px; border-radius: 18px; background: rgba(255,255,255,.92); box-shadow: 0 10px 30px rgba(70,30,10,.12); z-index: 60; font: 650 26px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -0.015em; }
+#brand svg { width: 46px; height: 46px; }
+
+/* cards (beat 1) */
+.card { width: 470px; padding: 26px; border-radius: 26px; background: #fff; box-shadow: 0 30px 70px rgba(70,30,10,.14), 0 2px 6px rgba(70,30,10,.06); }
+.card .pic { width: 418px; height: 300px; border-radius: 16px; overflow: hidden; position: relative; }
+.card .pic svg { width: 100%; height: 100%; display: block; }
+.card .name { margin-top: 18px; font: 600 26px "Segoe UI Variable Display", "Segoe UI", sans-serif; display: flex; justify-content: space-between; align-items: baseline; }
+.card .name small { font: 500 21px "Segoe UI", sans-serif; color: #8b7a70; }
+.err { position: absolute; left: 22px; right: 22px; bottom: 22px; display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 10px 26px rgba(0,0,0,.18); font: 500 20px "Segoe UI", sans-serif; color: #3a2a22; }
+.err i { flex: none; width: 30px; height: 30px; border-radius: 50%; background: #d83b3b; color: #fff; display: grid; place-items: center; font: 800 19px "Segoe UI", sans-serif; font-style: normal; }
+.play { position: absolute; left: 50%; top: 44%; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; background: rgba(255,255,255,.92); display: grid; place-items: center; box-shadow: 0 8px 20px rgba(0,0,0,.2); }
+.play::after { content: ""; margin-left: 6px; border-left: 24px solid #2a1d16; border-top: 15px solid transparent; border-bottom: 15px solid transparent; }
+.dur { position: absolute; right: 12px; top: 12px; background: rgba(0,0,0,.55); color: #fff; font: 600 16px "Segoe UI", sans-serif; padding: 3px 8px; border-radius: 6px; }
+
+/* browser (beat 2) */
+#browser { width: 1240px; height: 720px; border-radius: 18px; background: #fff; box-shadow: 0 40px 90px rgba(70,30,10,.18), 0 2px 6px rgba(70,30,10,.06); overflow: hidden; }
+.bbar { height: 64px; background: #f1ece8; display: flex; align-items: center; gap: 14px; padding: 0 20px; }
+.dots i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; background: #d9cfc8; }
+.url { flex: 1; height: 40px; border-radius: 20px; background: #fff; display: flex; align-items: center; padding: 0 18px; font: 500 19px "Segoe UI", sans-serif; color: #6b5a52; gap: 10px; }
+.url b { color: #2a1d16; font-weight: 600; }
+.bbody { position: relative; height: 656px; padding: 26px; display: grid; grid-template-columns: 1fr 250px; gap: 22px; background: #faf8f7; }
+.ad { border-radius: 10px; background: repeating-linear-gradient(135deg, #ffe45c 0 22px, #ffd02b 22px 44px); display: grid; place-items: center; font: 900 30px "Segoe UI", sans-serif; color: #7a4a00; letter-spacing: .04em; }
+.ad.pink { background: repeating-linear-gradient(135deg, #ff7ab8 0 22px, #ff5aa4 22px 44px); color: #6d0035; }
+.ad.green { background: repeating-linear-gradient(135deg, #7cf08c 0 22px, #52e06b 22px 44px); color: #0b5a1a; }
+.ad small { display: block; font: 700 17px "Segoe UI", sans-serif; text-align: center; letter-spacing: 0; }
+.main { display: grid; grid-template-rows: 110px 1fr 90px; gap: 20px; }
+.drop { border: 3px dashed #c9bcb4; border-radius: 16px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font: 600 26px "Segoe UI", sans-serif; color: #5b4a42; }
+.bar { width: 520px; height: 16px; border-radius: 8px; background: #eee6e1; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 37%; background: #9aa0aa; }
+.limit { position: absolute; right: 300px; top: 150px; padding: 12px 18px; border-radius: 12px; background: #2a1d16; color: #fff; font: 600 21px "Segoe UI", sans-serif; box-shadow: 0 12px 30px rgba(0,0,0,.25); }
+.paywall { position: absolute; left: 50%; top: 50%; width: 560px; margin: -190px 0 0 -280px; padding: 34px; border-radius: 22px; background: #fff; box-shadow: 0 40px 90px rgba(0,0,0,.35); text-align: center; }
+.paywall .lock { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 18px; background: #f3eeea; display: grid; place-items: center; }
+.paywall h3 { font: 700 32px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -0.02em; }
+.paywall p { margin: 8px 0 22px; font: 500 21px "Segoe UI", sans-serif; color: #6b5a52; }
+.paywall .buy { height: 58px; border-radius: 14px; background: #6a4cff; color: #fff; display: grid; place-items: center; font: 700 22px "Segoe UI", sans-serif; }
+#shade { width: 1240px; height: 720px; border-radius: 18px; background: rgba(25,15,10,.45); }
+#nope { width: 1240px; height: 720px; display: grid; place-items: center; }
+#nope svg { width: 380px; height: 380px; }
+
+/* explorer */
+#exp { width: 1300px; height: 780px; border-radius: 14px; background: #fff; box-shadow: 0 40px 100px rgba(70,30,10,.16), 0 2px 8px rgba(70,30,10,.08); overflow: hidden; }
+.tbar { height: 50px; background: #f3f0ee; display: flex; align-items: flex-end; padding: 0 0 0 14px; position: relative; }
+.tab { height: 40px; padding: 0 18px; border-radius: 10px 10px 0 0; background: #fff; display: flex; align-items: center; gap: 10px; font: 500 17px "Segoe UI", sans-serif; }
+.wctl { position: absolute; right: 0; top: 0; height: 40px; display: flex; }
+.wctl i { width: 52px; display: grid; place-items: center; color: #6b5a52; font: 400 18px "Segoe UI", sans-serif; font-style: normal; }
+.cmd { height: 58px; display: flex; align-items: center; gap: 26px; padding: 0 22px; border-bottom: 1px solid #efe9e5; font: 500 17px "Segoe UI", sans-serif; color: #3a2a22; }
+.cmd span { display: flex; align-items: center; gap: 8px; }
+.cmd .ic { width: 20px; height: 20px; border-radius: 5px; background: #e8e1dc; }
+.addr { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 18px; border-bottom: 1px solid #efe9e5; }
+.addr .arr { display: flex; gap: 16px; color: #9b8c84; font: 400 20px "Segoe UI", sans-serif; }
+.crumb { flex: 1; height: 38px; border-radius: 8px; background: #f6f3f1; display: flex; align-items: center; gap: 10px; padding: 0 14px; font: 500 17px "Segoe UI", sans-serif; color: #3a2a22; }
+.crumb em { color: #a8988f; font-style: normal; }
+.search { width: 260px; height: 38px; border-radius: 8px; background: #f6f3f1; display: flex; align-items: center; padding: 0 14px; color: #9b8c84; font: 400 17px "Segoe UI", sans-serif; }
+.nav { position: absolute; left: 0; top: 164px; width: 240px; bottom: 36px; padding: 12px 10px; border-right: 1px solid #efe9e5; }
+.nav div { height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 8px; font: 500 17px "Segoe UI", sans-serif; color: #3a2a22; }
+.nav div i { width: 20px; height: 16px; border-radius: 4px; background: #f2c14e; display: inline-block; }
+.nav div i.b { background: #6aa8f0; } .nav div i.g { background: #7cc08a; } .nav div i.p { background: #c896e6; }
+.nav div.on { background: #f3ece7; }
+.nav hr { border: 0; border-top: 1px solid #efe9e5; margin: 10px 4px; }
+.status { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; padding: 0 20px; display: flex; align-items: center; font: 400 15px "Segoe UI", sans-serif; color: #7d6d64; border-top: 1px solid #efe9e5; background: #fff; }
+.tile { width: 184px; height: 192px; padding: 8px; border-radius: 10px; border: 2px solid transparent; }
+.tile .thumb { width: 164px; height: 123px; border-radius: 7px; overflow: hidden; position: relative; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.tile .thumb svg { width: 100%; height: 100%; display: block; }
+.tile .lbl { margin-top: 10px; text-align: center; font: 500 17px "Segoe UI", sans-serif; color: #2a1d16; white-space: nowrap; }
+.tile .lbl b { font-weight: 700; color: #c2410c; }
+.tile.sel { background: #e3efff; border-color: #a9cdfa; }
+.tile .play { width: 46px; height: 46px; margin: -23px 0 0 -23px; top: 50%; }
+.tile .play::after { border-left-width: 15px; border-top-width: 9px; border-bottom-width: 9px; margin-left: 4px; }
+.tile .dur { font-size: 13px; padding: 2px 6px; right: 6px; top: 6px; }
+#band { border: 1.5px solid #4f96ee; background: rgba(79,150,238,.14); border-radius: 2px; }
+
+/* context menu */
+.menu { width: 340px; padding: 6px; border-radius: 12px; background: #fbfbfb; border: 1px solid #e3e0de; box-shadow: 0 18px 50px rgba(30,15,5,.22); font: 400 18px "Segoe UI", sans-serif; color: #1c1c1c; }
+.menu .tools { display: flex; justify-content: space-around; padding: 8px 4px 10px; border-bottom: 1px solid #ebe8e6; margin-bottom: 4px; }
+.menu .tools i { width: 34px; height: 34px; border-radius: 8px; background: #f0eeec; }
+.mi { height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-radius: 7px; }
+.mi .gl { width: 22px; height: 22px; border-radius: 5px; background: #ebe7e4; flex: none; }
+.mi svg.gl { background: none; }
+.mi u { margin-left: auto; text-decoration: none; color: #8a8a8a; font-size: 20px; }
+.mi.hot { background: #f0ebe7; }
+.mi.dim { color: #4a4a4a; }
+.sep { height: 1px; background: #ebe8e6; margin: 4px 8px; }
+.fly { width: 270px; }
+
+/* toast */
+#toast { width: 560px; height: 116px; padding: 0 22px; border-radius: 20px; background: #fff; box-shadow: 0 24px 60px rgba(40,20,10,.20), 0 2px 6px rgba(40,20,10,.08); display: flex; align-items: center; gap: 18px; }
+#toast .ok { width: 56px; height: 56px; border-radius: 50%; background: #0f9960; display: grid; place-items: center; flex: none; }
+#toast .ring { width: 56px; height: 56px; flex: none; }
+#toast b { display: block; font: 650 23px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -0.01em; }
+#toast span { font: 400 19px "Segoe UI", sans-serif; color: #6b5a52; }
+#toast em { margin-left: auto; font-style: normal; height: 48px; padding: 0 18px; border-radius: 12px; background: #e0571d; color: #fff; display: grid; place-items: center; font: 600 19px "Segoe UI", sans-serif; }
+#callout { white-space: nowrap; display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-radius: 14px; background: #2a1d16; color: #fff; font: 600 22px "Segoe UI", sans-serif; box-shadow: 0 16px 40px rgba(0,0,0,.25); }
+#callout::before { content: ""; position: absolute; left: 34px; top: -10px; border: 10px solid transparent; border-top: 0; border-bottom-color: #2a1d16; }
+#ring { width: 98px; height: 42px; border-radius: 21px; border: 4px solid #e0571d; box-shadow: 0 0 0 6px rgba(224,87,29,.18); }
+
+/* mini app (compress to a size) */
+#app { width: 560px; height: 520px; border-radius: 18px; background: #f6f5f8; box-shadow: 0 40px 100px rgba(40,20,10,.25), 0 2px 8px rgba(40,20,10,.08); overflow: hidden; }
+#app .atb { height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 18px; font: 600 18px "Segoe UI", sans-serif; }
+#app .atb svg { width: 24px; height: 24px; }
+#app .pane { margin: 4px 16px 16px; padding: 22px; border-radius: 14px; background: #fff; border: 1px solid #ebe6e2; }
+#app h4 { font: 600 17px "Segoe UI", sans-serif; color: #6b5a52; margin-bottom: 12px; }
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px; border-radius: 12px; background: #f1edea; font: 600 16px "Segoe UI", sans-serif; color: #7d6d64; text-align: center; }
+.seg div { height: 40px; display: grid; place-items: center; border-radius: 9px; }
+.seg .on { background: #fff; color: #1f1612; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.sizebox { margin-top: 16px; padding: 16px; border-radius: 12px; background: #f6f3f1; font: 500 18px "Segoe UI", sans-serif; }
+.sizebox .in { margin-top: 10px; display: inline-flex; align-items: baseline; gap: 8px; height: 50px; padding: 0 16px; border-radius: 11px; border: 2px solid #e0571d; background: #fff; font: 700 24px "Segoe UI", sans-serif; align-items: center; }
+.sizebox .in small { font: 600 18px "Segoe UI", sans-serif; color: #7d6d64; }
+.go { margin-top: 18px; height: 60px; border-radius: 14px; background: #e0571d; color: #fff; display: grid; place-items: center; font: 650 22px "Segoe UI", sans-serif; position: relative; overflow: hidden; }
+.go i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.22); }
+.fits { margin-top: 18px; display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: 14px; background: #e3f6ee; font: 600 21px "Segoe UI", sans-serif; color: #0b5d3c; }
+.fits i { width: 36px; height: 36px; border-radius: 50%; background: #0f9960; display: grid; place-items: center; flex: none; }
+
+/* cursor and clicks */
+#cursor { width: 34px; height: 44px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.35)); z-index: 50; }
+.click { width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; border: 4px solid #e0571d; z-index: 49; }
+
+/* end card */
+#end { width: 1920px; height: 1080px; display: grid; place-items: center; }
+#endInner { display: flex; flex-direction: column; align-items: center; }
+#bigLogo { width: 300px; height: 300px; overflow: visible; }
+#word { margin-top: 34px; font: 700 86px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -0.035em; display: flex; overflow: hidden; }
+#word span { display: inline-block; }
+#word .o { color: #e0571d; }
+#tag { margin-top: 14px; font: 500 34px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #6b5a52; }
+#url { margin-top: 30px; padding: 12px 24px; border-radius: 999px; background: #fff; border: 1px solid #efe5de; font: 600 24px "Segoe UI", sans-serif; color: #2a1d16; box-shadow: 0 10px 30px rgba(70,30,10,.08); }
+</style>
+</head>
+<body>
+<div id="bg1" class="abs"></div>
+<div id="bg2" class="abs"></div>
+
+<!-- beat 1: the two everyday problems -->
+<div id="cardA" class="abs card">
+  <div class="pic" data-scene="beach"><div class="err"><i>!</i>This file type isn't supported</div></div>
+  <div class="name">IMG_2041.HEIC<small>iPhone photo</small></div>
+</div>
+<div id="cardB" class="abs card">
+  <div class="pic" data-scene="sunset"><div class="play"></div><div class="dur">2:14</div><div class="err"><i>!</i>Attachment too large · 25 MB max</div></div>
+  <div class="name">beach-day.mov<small>1.4 GB</small></div>
+</div>
+
+<!-- beat 2: converter websites -->
+<div id="browser" class="abs">
+  <div class="bbar"><span class="dots"><i></i><i></i><i></i></span><div class="url"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 5v3.5M8 10.5v.5" stroke="#b45309" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>Not secure&nbsp;&nbsp;<b>free-file-converter-online</b>.example/upload</div></div>
+  <div class="bbody">
+    <div class="main">
+      <div class="ad pink">AD<small>YOU WON! CLICK HERE</small></div>
+      <div class="drop">Uploading 1 of 3 files…<div class="bar"><i></i></div><span style="font:500 19px Segoe UI;color:#8b7a70">37% · 4 min left</span></div>
+      <div class="ad green">AD<small>DOWNLOAD NOW ⬇ DOWNLOAD NOW</small></div>
+    </div>
+    <div style="display:grid;grid-template-rows:1fr 1fr;gap:20px"><div class="ad">AD</div><div class="ad pink">AD</div></div>
+    <div id="limit" class="limit abs" style="left:auto">Free plan: 2 files a day · 100 MB max</div>
+  </div>
+</div>
+<div id="shade" class="abs"></div>
+<div id="paywall" class="abs paywall" style="left:0;top:0;margin:0">
+  <div class="lock"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#2a1d16" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+  <h3>Daily limit reached</h3>
+  <p>Upgrade to Pro to download your files.</p>
+  <div class="buy">Upgrade · $9.99 / month</div>
+</div>
+<div id="nope" class="abs"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#e0571d" stroke-width="7"/><path d="M19 81 L81 19" stroke="#e0571d" stroke-width="7" stroke-linecap="round"/></svg></div>
+
+<!-- beats 3-6: the folder -->
+<div id="exp" class="abs">
+  <div class="tbar"><div class="tab"><svg width="20" height="16" viewBox="0 0 20 16"><path d="M1 3a2 2 0 0 1 2-2h4.5l2 2H17a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#f2c14e"/></svg>Trip to the coast<span style="color:#9b8c84;margin-left:10px">✕</span></div><span style="margin:0 0 10px 14px;color:#7d6d64;font:400 22px Segoe UI">+</span>
+    <div class="wctl"><i>—</i><i>▢</i><i>✕</i></div></div>
+  <div class="cmd"><span><i class="ic"></i>New</span><span><i class="ic"></i></span><span><i class="ic"></i></span><span><i class="ic"></i></span><span><i class="ic"></i>Sort</span><span><i class="ic"></i>View</span><span style="color:#9b8c84">···</span></div>
+  <div class="addr"><div class="arr"><span>←</span><span>→</span><span>↑</span></div><div class="crumb">This PC <em>›</em> Pictures <em>›</em> Trip to the coast</div><div class="search">Search Trip to the coast</div></div>
+  <div class="nav">
+    <div><i class="p"></i>Home</div><div><i class="b"></i>Gallery</div><hr>
+    <div><i class="b"></i>Desktop</div><div><i class="g"></i>Downloads</div><div><i></i>Documents</div><div class="on"><i class="p"></i>Pictures</div><div><i></i>Music</div><div><i class="b"></i>Videos</div>
+  </div>
+  <div id="grid"></div>
+  <div class="status" id="status">7 items</div>
+</div>
+<div id="band" class="abs"></div>
+
+<div id="menu" class="abs menu">
+  <div class="tools"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="mi dim"><span class="gl"></span>Open</div>
+  <div class="mi dim"><span class="gl"></span>Open with<u>›</u></div>
+  <div class="mi dim"><span class="gl"></span>Share</div>
+  <div class="mi dim"><span class="gl"></span>Copy as path</div>
+  <div class="sep"></div>
+  <div class="mi" id="miCompress"><svg class="gl" viewBox="0 0 1024 1024"><use href="#compressIcon"/></svg>RightClick Compress<u>›</u></div>
+  <div class="mi" id="miConvert"><svg class="gl" viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert<u>›</u></div>
+  <div class="sep"></div>
+  <div class="mi dim"><span class="gl"></span>Show more options</div>
+</div>
+<div id="flyConvert" class="abs menu fly">
+  <div class="mi" id="fJPG">JPG</div><div class="mi">PNG</div><div class="mi">WebP</div><div class="mi">AVIF</div><div class="mi">PDF</div>
+  <div class="sep"></div><div class="mi dim">More options…</div>
+</div>
+<div id="flyCompress" class="abs menu fly">
+  <div class="mi">Light</div><div class="mi">Balanced</div><div class="mi">Max</div>
+  <div class="sep"></div><div class="mi" id="fSize">To a specific size…</div>
+</div>
+
+<div id="toast" class="abs">
+  <svg class="ring" id="tRing" viewBox="0 0 56 56"><circle cx="28" cy="28" r="23" fill="none" stroke="#f0e6e0" stroke-width="5"/><circle id="tArc" cx="28" cy="28" r="23" fill="none" stroke="#e0571d" stroke-width="5" stroke-linecap="round" stroke-dasharray="144.5" stroke-dashoffset="144.5" transform="rotate(-90 28 28)"/></svg>
+  <div class="ok" id="tOk"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <div><b id="tTitle">3 files converted to JPG</b><span>9.6 MB → 2.4 MB · 75% smaller</span></div>
+  <em>Show in folder</em>
+</div>
+<div id="ring" class="abs"></div>
+<div id="callout" class="abs">New type in the name</div>
+
+<div id="app" class="abs">
+  <div class="atb"><svg viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert<span style="margin-left:auto;color:#9b8c84;font-weight:400">10 files · 31.4 MB</span></div>
+  <div class="pane">
+    <h4>Compression</h4>
+    <div class="seg"><div>Off</div><div>Light</div><div>Balanced</div><div>Max</div><div class="on">To size</div></div>
+    <div class="sizebox">All the files together, under:<br><span class="in">10<small>MB</small></span></div>
+    <div class="go" id="go"><i id="goBar"></i><span id="goText">Compress 10 files</span></div>
+    <div class="fits" id="fits"><i><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Fits: 9.4 MB in total, under 10 MB</div>
+  </div>
+</div>
+
+<!-- end card -->
+<div id="end" class="abs"><div id="endInner">
+  <svg id="bigLogo" viewBox="0 0 1024 1024">
+    <g id="lgTile"><rect x="56" y="56" width="912" height="912" rx="208" fill="url(#lgBg)"/><rect x="56" y="56" width="912" height="912" rx="208" fill="url(#lgShine)"/></g>
+    <g fill="none" stroke="#fff" stroke-linecap="round">
+      <path id="lgR1" d="M 616 236 A 128 128 0 0 1 742 330" stroke-width="40" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+      <path id="lgR2" d="M 640 140 A 228 228 0 0 1 840 318" stroke-width="40" stroke-opacity="0.62" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+    </g>
+    <g id="lgMouse" filter="url(#lgLift)">
+      <rect x="318" y="262" width="344" height="556" rx="172" fill="#fff"/>
+      <g clip-path="url(#lgBody)"><rect id="lgBtn" x="490" y="262" width="172" height="222" fill="url(#lgBtnFill)"/></g>
+      <path d="M 490 262 V 484 M 318 484 H 662" stroke="#e7d9cf" stroke-width="14"/>
+    </g>
+  </svg>
+  <div id="word"><span>RightClick&nbsp;</span><span class="o">Convert</span></div>
+  <div id="tag">Free · Your files never leave your computer</div>
+  <div id="url">otterholte.github.io/rightclick-convert</div>
+</div></div>
+
+<div id="brand" class="abs"><svg viewBox="0 0 1024 1024"><use href="#logoIcon"/></svg>RightClick Convert</div>
+<div id="cap" class="abs"><span id="capText"></span></div>
+<div id="clickA" class="abs click"></div>
+<svg id="cursor" class="abs" viewBox="0 0 20 26"><path d="M2 1.5v20l5.2-4.8 3.6 8 3.4-1.5-3.6-7.9H18z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
+
+<!-- shared artwork -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lgBg" x1="0.12" y1="0.04" x2="0.88" y2="0.98"><stop offset="0" stop-color="#ff9a5c"/><stop offset="0.55" stop-color="#f26a2a"/><stop offset="1" stop-color="#d9481a"/></linearGradient>
+    <radialGradient id="lgShine" cx="0.5" cy="0.02" r="0.62"><stop offset="0" stop-color="#fff" stop-opacity="0.30"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lgBtnFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8380e"/><stop offset="1" stop-color="#d24e1a"/></linearGradient>
+    <clipPath id="lgBody"><rect x="318" y="262" width="344" height="556" rx="172"/></clipPath>
+    <filter id="lgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#7a2606" flood-opacity="0.30"/></filter>
+    <g id="logoIcon">
+      <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#lgBg)"/>
+      <g fill="none" stroke="#fff" stroke-linecap="round"><path d="M 616 236 A 128 128 0 0 1 742 330" stroke-width="44"/><path d="M 640 140 A 228 228 0 0 1 840 318" stroke-width="44" stroke-opacity="0.62"/></g>
+      <rect x="318" y="262" width="344" height="556" rx="172" fill="#fff"/>
+      <g clip-path="url(#lgBody)"><rect x="490" y="262" width="172" height="222" fill="#c9440f"/></g>
+      <path d="M 490 262 V 484 M 318 484 H 662" stroke="#e7d9cf" stroke-width="16"/>
+    </g>
+    <g id="compressIcon">
+      <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#lgBg)"/>
+      <g fill="#fff"><path d="M 307 275 H 717 L 512 449 Z" stroke="#fff" stroke-width="24" stroke-linejoin="round"/><rect x="449" y="176" width="126" height="112" rx="22"/><path d="M 307 749 H 717 L 512 575 Z" stroke="#fff" stroke-width="24" stroke-linejoin="round"/><rect x="449" y="736" width="126" height="112" rx="22"/><rect x="256" y="481" width="512" height="62" rx="31"/></g>
+    </g>
+  </defs>
+</svg>
+
+<script>
+// ------------------------------------------------------------- illustrations
+// Flat vector "photos" so the folder looks real without using anyone's files.
+const SCENES = {
+  lake: `<svg viewBox="0 0 160 120"><defs><linearGradient id="a1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf9e"/><stop offset="1" stop-color="#ff9e8a"/></linearGradient><linearGradient id="a2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb2d6"/><stop offset="1" stop-color="#4f86b4"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#a1)"/><circle cx="116" cy="36" r="13" fill="#fff4cf"/>
+    <path d="M0 74 L30 42 L52 62 L78 30 L108 62 L130 46 L160 70 V84 H0Z" fill="#9b6f9a"/><path d="M0 84 L22 66 L44 80 L70 56 L98 80 L126 64 L160 82 V88 H0Z" fill="#6b4f7c"/>
+    <rect y="86" width="160" height="34" fill="url(#a2)"/><path d="M106 92h22M98 98h40M110 104h18" stroke="#fff4cf" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+    <g fill="#2f4b3a"><path d="M12 88 l6-16 6 16z"/><path d="M22 90 l7-20 7 20z"/><path d="M142 88 l6-15 6 15z"/></g></svg>`,
+  beach: `<svg viewBox="0 0 160 120"><defs><linearGradient id="b1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd6f5"/><stop offset="1" stop-color="#d4f1ff"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#b1)"/><circle cx="34" cy="30" r="12" fill="#fff6c8"/>
+    <path d="M0 68 H160 V84 H0Z" fill="#2aa3d4"/><path d="M0 78 Q40 72 80 78 T160 78 V84 H0Z" fill="#67c6e8"/>
+    <path d="M0 84 Q60 78 160 86 V120 H0Z" fill="#f6d9a4"/><path d="M0 96 Q70 88 160 100 V120 H0Z" fill="#efc98b"/>
+    <path d="M118 104 Q112 76 122 50" stroke="#8a5a32" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <g fill="#2f9a57"><path d="M122 50 Q104 40 92 50 Q108 44 122 52z"/><path d="M122 50 Q140 38 152 48 Q136 44 122 52z"/><path d="M122 50 Q112 30 98 30 Q114 36 121 52z"/><path d="M122 50 Q134 30 148 32 Q132 38 123 52z"/></g>
+    <ellipse cx="54" cy="100" rx="16" ry="4" fill="#e0b273"/><path d="M40 98 Q54 84 68 98z" fill="#ff7a59"/><path d="M54 98 V86" stroke="#8a5a32" stroke-width="1.5"/></svg>`,
+  city: `<svg viewBox="0 0 160 120"><defs><linearGradient id="c1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2a55"/><stop offset="1" stop-color="#4b4a8a"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#c1)"/><circle cx="128" cy="26" r="9" fill="#fff3d0"/><circle cx="132" cy="23" r="8" fill="#26305f"/>
+    <g fill="#fff" opacity=".7"><circle cx="20" cy="16" r="1"/><circle cx="60" cy="10" r="1"/><circle cx="92" cy="22" r="1"/><circle cx="146" cy="48" r="1"/></g>
+    <g fill="#2a3263"><rect x="4" y="58" width="22" height="62"/><rect x="28" y="40" width="26" height="80"/><rect x="58" y="66" width="18" height="54"/><rect x="80" y="30" width="24" height="90"/><rect x="108" y="54" width="22" height="66"/><rect x="134" y="44" width="24" height="76"/></g>
+    <g fill="#ffd36e"><rect x="33" y="48" width="4" height="4"/><rect x="43" y="56" width="4" height="4"/><rect x="33" y="72" width="4" height="4"/><rect x="85" y="38" width="4" height="4"/><rect x="95" y="50" width="4" height="4"/><rect x="85" y="74" width="4" height="4"/><rect x="113" y="62" width="4" height="4"/><rect x="139" y="54" width="4" height="4"/><rect x="149" y="70" width="4" height="4"/><rect x="9" y="68" width="4" height="4"/><rect x="63" y="76" width="4" height="4"/><rect x="95" y="90" width="4" height="4"/></g>
+    <rect y="108" width="160" height="12" fill="#151b3a"/></svg>`,
+  balloons: `<svg viewBox="0 0 160 120"><defs><linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe3c4"/><stop offset="1" stop-color="#ffc2a0"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#d1)"/><path d="M0 96 Q40 80 80 94 T160 90 V120 H0Z" fill="#9bc98b"/><path d="M0 106 Q60 94 160 108 V120 H0Z" fill="#7cb46f"/>
+    <g><ellipse cx="52" cy="40" rx="18" ry="21" fill="#ef5a3c"/><path d="M52 19 Q44 40 52 61 Q60 40 52 19" fill="#ffb14a"/><path d="M45 58 L48 68 H56 L59 58" stroke="#7a4b2a" stroke-width="1" fill="none"/><rect x="48" y="68" width="8" height="6" rx="1" fill="#8a5a32"/></g>
+    <g><ellipse cx="112" cy="58" rx="12" ry="14" fill="#5b8def"/><path d="M112 44 Q106 58 112 72 Q118 58 112 44" fill="#ffd34d"/><rect x="109" y="77" width="6" height="4" rx="1" fill="#8a5a32"/><path d="M107 70 L109 77 M117 70 L115 77" stroke="#7a4b2a" stroke-width=".8"/></g>
+    <g><ellipse cx="138" cy="26" rx="7" ry="8" fill="#f78fb3"/><rect x="136" y="36" width="4" height="3" fill="#8a5a32"/></g></svg>`,
+  cabin: `<svg viewBox="0 0 160 120"><defs><linearGradient id="e1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe9ff"/><stop offset="1" stop-color="#eef7ff"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#e1)"/><path d="M0 70 Q50 50 100 66 T160 60 V120 H0Z" fill="#a9d79a"/><path d="M0 86 Q60 74 160 88 V120 H0Z" fill="#86c27a"/>
+    <g fill="#3f8f5a"><path d="M10 92 l10-34 10 34z"/><path d="M26 96 l9-28 9 28z"/><path d="M128 90 l11-36 11 36z"/><path d="M144 94 l8-24 8 24z"/></g>
+    <rect x="64" y="72" width="38" height="26" fill="#a8693c"/><path d="M58 74 L83 54 L108 74z" fill="#d9483b"/><rect x="78" y="82" width="9" height="16" fill="#5d3a22"/><rect x="68" y="78" width="7" height="7" fill="#ffe08a"/><rect x="91" y="78" width="7" height="7" fill="#ffe08a"/>
+    <rect x="93" y="56" width="5" height="10" fill="#7a4b2a"/><g fill="#fff" opacity=".85"><circle cx="97" cy="48" r="4"/><circle cx="102" cy="40" r="5"/><circle cx="109" cy="32" r="6"/></g></svg>`,
+  desert: `<svg viewBox="0 0 160 120"><defs><linearGradient id="f1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd59a"/><stop offset="1" stop-color="#ffab73"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#f1)"/><circle cx="80" cy="56" r="24" fill="#fff0c4"/>
+    <path d="M0 74 Q40 58 80 76 T160 70 V120 H0Z" fill="#f0a25a"/><path d="M0 92 Q50 74 100 92 T160 88 V120 H0Z" fill="#dd8640"/>
+    <g fill="#3c8a5c"><rect x="122" y="70" width="7" height="30" rx="3.5"/><path d="M122 84 h-6 a3 3 0 0 1 -3 -3 v-8 a3 3 0 0 1 6 0 v5 h3z"/><path d="M129 80 h6 a3 3 0 0 0 3 -3 v-6 a3 3 0 0 0 -6 0 v3 h-3z"/></g></svg>`,
+  sunset: `<svg viewBox="0 0 160 120"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a76"/><stop offset=".6" stop-color="#ffcf8a"/></linearGradient></defs>
+    <rect width="160" height="120" fill="url(#g1)"/><circle cx="80" cy="72" r="20" fill="#fff1b8"/>
+    <rect y="72" width="160" height="48" fill="#4f7fb8"/><path d="M60 80h40M66 88h28M72 96h16" stroke="#ffe7a8" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M0 104 Q40 96 80 104 T160 104 V120 H0Z" fill="#f1d3a0"/></svg>`,
+};
+const FILES = [
+  { scene: 'lake', name: 'IMG_2041' }, { scene: 'beach', name: 'IMG_2042' }, { scene: 'city', name: 'IMG_2043' },
+  { scene: 'balloons', name: 'IMG_2044' }, { scene: 'cabin', name: 'IMG_2045' }, { scene: 'desert', name: 'IMG_2046' },
+  { scene: 'sunset', name: 'beach-day', video: true },
+  { scene: 'lake', name: 'IMG_2041 <b>(JPG)</b>', made: 0 }, { scene: 'beach', name: 'IMG_2042 <b>(JPG)</b>', made: 1 }, { scene: 'city', name: 'IMG_2043 <b>(JPG)</b>', made: 2 },
+];
+document.querySelectorAll('[data-scene]').forEach((el) => el.insertAdjacentHTML('afterbegin', SCENES[el.dataset.scene]));
+// Every inline SVG needs its own gradient ids.
+let uid = 0;
+function uniq(svg) { const n = ++uid; return svg.replace(/id="(\w+)"/g, `id="$1_${n}"`).replace(/url\(#(\w+)\)/g, `url(#$1_${n})`); }
+document.querySelectorAll('.pic').forEach((el) => { el.innerHTML = uniq(el.innerHTML); });
+const grid = document.getElementById('grid');
+const GX = 262, GY = 184, STEPX = 204, STEPY = 210;
+FILES.forEach((f, i) => {
+  const d = document.createElement('div');
+  d.className = 'tile abs';
+  d.id = 'tile' + i;
+  d.style.left = (GX + (i % 5) * STEPX) + 'px';
+  d.style.top = (GY + Math.floor(i / 5) * STEPY) + 'px';
+  d.innerHTML = `<div class="thumb">${uniq(SCENES[f.scene])}${f.video ? '<div class="play"></div><div class="dur">2:14</div>' : ''}</div><div class="lbl">${f.name}</div>`;
+  grid.appendChild(d);
+});
+
+// A camera that moves over the folder scene (everything inside #cam).
+const cam = document.createElement('div');
+cam.id = 'cam'; cam.className = 'abs'; cam.style.transformOrigin = '0 0';
+document.body.insertBefore(cam, document.getElementById('toast'));
+for (const id of ['exp', 'band', 'menu', 'flyConvert', 'flyCompress', 'ring', 'callout', 'clickA', 'cursor']) cam.appendChild(document.getElementById(id));
+
+// ------------------------------------------------------------------- timing
+// From the voiceover's pauses (take 1, 29.4 s).
+const LINES = [
+  [0.05, 3.42, 'Need a photo as a JPG, or a video small enough to send?'],
+  [3.86, 7.82, 'Skip the converter websites full of ads, upload limits and paywalls.'],
+  [8.26, 10.82, 'With RightClick Convert, you do it right in your folder.'],
+  [11.3, 15.64, 'Select your files, right-click, choose RightClick Convert, and pick a format.'],
+  [16.15, 20.42, 'Done. The new files appear next to the originals, with the new type in the name.'],
+  [20.86, 24.88, 'Need them smaller? RightClick Compress can fit everything under a size.'],
+];
+const DURATION = 31.0;
+
+// ------------------------------------------------------------------ helpers
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const E = {
+  out: (x) => 1 - Math.pow(1 - x, 3),
+  inOut: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  back: (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+  in: (x) => x * x * x,
+  lin: (x) => x,
+};
+const prog = (t, a, b, e = E.out) => e(clamp((t - a) / (b - a)));
+const lerp = (a, b, k) => a + (b - a) * k;
+/** 1 inside [a, b], fading over `f` seconds at both ends. */
+const win = (t, a, b, f = 0.3) => Math.min(prog(t, a, a + f, E.lin), 1 - prog(t, b - f, b, E.lin));
+function put(el, x, y, o = 1, s = 1, extra = '') {
+  el.style.transform = `translate(${x}px, ${y}px) scale(${s})${extra}`;
+  el.style.opacity = o;
+  el.style.visibility = o <= 0.001 ? 'hidden' : 'visible';
+}
+/** Keyframed point path: [[t, x, y], ...], eased between keys. */
+function track(t, keys) {
+  if (t <= keys[0][0]) return [keys[0][1], keys[0][2]];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, x1, y1] = keys[i];
+    if (t <= t1) {
+      const [t0, x0, y0] = keys[i - 1];
+      const k = E.inOut(clamp((t - t0) / (t1 - t0)));
+      return [lerp(x0, x1, k), lerp(y0, y1, k)];
+    }
+  }
+  const last = keys[keys.length - 1];
+  return [last[1], last[2]];
+}
+
+// Explorer geometry on screen.
+const EX = 310, EY = 140;
+const tileXY = (i) => [EX + GX + (i % 5) * STEPX, EY + GY + Math.floor(i / 5) * STEPY];
+const tileCenter = (i) => { const [x, y] = tileXY(i); return [x + 92, y + 70]; };
+const MENU1 = { x: 0, y: 0 }, MENU2 = { x: 0, y: 0 };
+{ const [x, y] = tileCenter(1); MENU1.x = x + 6; MENU1.y = y + 6; }
+{ const [x, y] = tileCenter(8); MENU2.x = x + 6; MENU2.y = y - 330; }
+const ITEM_Y = { compress: 62 + 4 * 44 + 9, convert: 62 + 5 * 44 + 9 }; // centre offsets inside the menu
+
+// --------------------------------------------------------------------- frame
+function render(t) {
+  // background drift
+  put($('bg1'), -260 + Math.sin(t * 0.25) * 40, -380 + Math.cos(t * 0.2) * 30);
+  put($('bg2'), 1180 + Math.cos(t * 0.22) * 40, 420 + Math.sin(t * 0.18) * 30);
+
+  // captions
+  const line = LINES.find(([a, b]) => t >= a - 0.15 && t <= b + 0.25);
+  $('capText').textContent = line ? line[2] : '';
+  $('cap').style.opacity = line ? win(t, line[0] - 0.15, line[1] + 0.25, 0.15) : 0;
+
+  // corner brand: from "With RightClick Convert" until the end card
+  const brandO = win(t, 8.3, 25.3, 0.4);
+  put($('brand'), 0, lerp(-14, 0, prog(t, 8.3, 8.8)), brandO);
+
+  // ---- beat 1: two problems
+  const out1 = prog(t, 3.5, 3.95, E.in);
+  put($('cardA'), 380 + lerp(0, -120, out1), lerp(330, 250, prog(t, 0.15, 0.8, E.back)) , prog(t, 0.15, 0.55) * (1 - out1), lerp(0.94, 1, prog(t, 0.15, 0.8)));
+  put($('cardB'), 1070 + lerp(0, 120, out1), lerp(330, 250, prog(t, 1.75, 2.4, E.back)), prog(t, 1.75, 2.15) * (1 - out1), lerp(0.94, 1, prog(t, 1.75, 2.4)));
+  for (const [id, at] of [['cardA', 0.9], ['cardB', 2.5]]) {
+    const err = $(id).querySelector('.err');
+    err.style.opacity = prog(t, at, at + 0.3);
+    err.style.transform = `translateY(${lerp(16, 0, prog(t, at, at + 0.4, E.back))}px)`;
+  }
+
+  // ---- beat 2: converter websites
+  const bIn = prog(t, 3.75, 4.35, E.out), bOut = prog(t, 7.55, 8.05, E.in);
+  const bx = 340, by = lerp(1100, 170, bIn) + lerp(0, 40, bOut), bs = lerp(1, 0.86, bOut);
+  put($('browser'), bx, by, bIn * (1 - bOut), bs);
+  const lim = $('limit');
+  lim.style.opacity = prog(t, 5.15, 5.45);
+  lim.style.transform = `translateY(${lerp(-12, 0, prog(t, 5.15, 5.6, E.back))}px)`;
+  lim.style.left = '640px';
+  const pw = prog(t, 6.25, 6.7, E.back);
+  put($('shade'), bx, by, prog(t, 6.2, 6.5) * (1 - bOut), bs);
+  put($('paywall'), bx + 340, by + 170 + lerp(40, 0, pw), prog(t, 6.25, 6.55) * (1 - bOut), lerp(0.9, 1, pw) * bs);
+  const no = prog(t, 7.0, 7.35, E.back);
+  put($('nope'), bx, by, prog(t, 7.0, 7.2) * (1 - bOut), lerp(1.3, 1, no) * bs);
+
+  // ---- beats 3-6: explorer
+  const eIn = prog(t, 8.2, 8.85, E.out), eOut = prog(t, 25.1, 25.6, E.in);
+  put($('exp'), EX, lerp(1120, EY, eIn) + lerp(0, 30, eOut), eIn * (1 - eOut), lerp(1, 0.94, eOut));
+
+  // tiles: selection, then new JPGs appearing
+  const selFirst = t >= 12.1 && t < 15.75;
+  const selAll = t >= 21.05 && t < 23.45;
+  FILES.forEach((f, i) => {
+    const el = $('tile' + i);
+    let o = 1, s = 1;
+    if (f.made !== undefined) {
+      const at = 16.35 + f.made * 0.22;
+      o = prog(t, at, at + 0.3);
+      s = lerp(0.7, 1, prog(t, at, at + 0.45, E.back));
+    }
+    el.style.opacity = o;
+    el.style.transform = `scale(${s})`;
+    el.classList.toggle('sel', (selFirst && i < 3) || (selAll && o > 0.5));
+  });
+  $('status').textContent = t >= 16.4 ? '10 items' + (selAll ? ' · 10 items selected' : '') : '7 items' + (selFirst ? ' · 3 items selected' : '');
+
+  // rubber band for "select your files"
+  {
+    const [ax, ay] = tileXY(0);
+    const k = prog(t, 11.45, 12.25, E.inOut);
+    const x0 = ax - 26, y0 = ay - 22;
+    const x1 = lerp(x0, tileXY(2)[0] + 196, k), y1 = lerp(y0, ay + 186, k);
+    const band = $('band');
+    band.style.width = Math.max(0, x1 - x0) + 'px';
+    band.style.height = Math.max(0, y1 - y0) + 'px';
+    put(band, x0, y0, win(t, 11.45, 12.45, 0.12));
+  }
+
+  // menu 1: convert
+  const m1 = win(t, 12.7, 15.55, 0.12);
+  put($('menu'), 0, 0, 0);
+  let menuShown = false;
+  if (t >= 12.6 && t <= 15.6) {
+    menuShown = true;
+    put($('menu'), MENU1.x, MENU1.y + lerp(-8, 0, prog(t, 12.7, 12.95)), m1);
+    $('miConvert').classList.toggle('hot', t >= 13.85);
+    $('miCompress').classList.remove('hot');
+  }
+  const f1 = win(t, 14.05, 15.55, 0.12);
+  put($('flyConvert'), MENU1.x + 336, MENU1.y + ITEM_Y.convert - 30 + lerp(-6, 0, prog(t, 14.05, 14.3)), f1);
+  $('fJPG').classList.toggle('hot', t >= 15.05);
+
+  // menu 2: compress
+  if (t >= 21.5 && t <= 23.5) {
+    menuShown = true;
+    put($('menu'), MENU2.x, MENU2.y + lerp(-8, 0, prog(t, 21.6, 21.85)), win(t, 21.6, 23.45, 0.12));
+    $('miCompress').classList.toggle('hot', t >= 22.25);
+    $('miConvert').classList.remove('hot');
+  }
+  put($('flyCompress'), MENU2.x + 336, MENU2.y + ITEM_Y.compress - 30 + lerp(-6, 0, prog(t, 22.45, 22.7)), win(t, 22.45, 23.45, 0.12));
+  $('fSize').classList.toggle('hot', t >= 22.95);
+
+  // toast
+  const tIn = prog(t, 15.75, 16.15, E.back), tOut = prog(t, 19.9, 20.3, E.in);
+  put($('toast'), 1920 - 560 - 56, lerp(1100, 800, tIn) + lerp(0, 60, tOut), prog(t, 15.75, 16.0) * (1 - tOut));
+  const done = t >= 16.2;
+  $('tRing').style.display = done ? 'none' : 'block';
+  $('tOk').style.display = done ? 'grid' : 'none';
+  $('tOk').style.transform = `scale(${lerp(0.5, 1, prog(t, 16.2, 16.45, E.back))})`;
+  $('tArc').setAttribute('stroke-dashoffset', 144.5 * (1 - prog(t, 15.8, 16.2, E.inOut)));
+
+  // "new type in the name"
+  {
+    const [x, y] = tileXY(7);
+    const k = win(t, 18.35, 20.45, 0.25);
+    put($('ring'), x + 100, y + 140, k, lerp(1.25, 1, prog(t, 18.35, 18.7, E.back)));
+    put($('callout'), x + 60, y + 204, k, 1);
+  }
+
+  // compress-to-size window
+  const aIn = prog(t, 23.45, 23.95, E.out), aOut = prog(t, 25.1, 25.55, E.in);
+  put($('app'), lerp(1960, 1290, aIn), 300 + lerp(0, 30, aOut), aIn * (1 - aOut));
+  const run = prog(t, 24.05, 24.75, E.inOut);
+  $('goBar').style.width = (run * 100) + '%';
+  $('goText').textContent = t < 24.05 ? 'Compress 10 files' : t < 24.75 ? 'Compressing… ' + Math.round(run * 100) + '%' : 'Show in folder';
+  $('fits').style.opacity = prog(t, 24.8, 25.0);
+  $('fits').style.transform = `translateY(${lerp(10, 0, prog(t, 24.8, 25.1, E.back))}px)`;
+
+  // cursor
+  const [cx, cy] = track(t, [
+    [10.6, 1500, 900], [11.3, tileXY(0)[0] - 26, tileXY(0)[1] - 22], [11.45, tileXY(0)[0] - 26, tileXY(0)[1] - 22],
+    [12.25, tileXY(2)[0] + 170, tileXY(0)[1] + 164], [12.6, MENU1.x, MENU1.y], [13.45, MENU1.x, MENU1.y],
+    [13.85, MENU1.x + 120, MENU1.y + ITEM_Y.convert], [14.4, MENU1.x + 300, MENU1.y + ITEM_Y.convert],
+    [14.95, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8], [15.3, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8],
+    [16.3, 1640, 470], [20.5, 1640, 470], [21.0, tileCenter(8)[0], tileCenter(8)[1]], [21.5, MENU2.x, MENU2.y + 330],
+    [21.6, MENU2.x, MENU2.y], [22.25, MENU2.x + 120, MENU2.y + ITEM_Y.compress], [22.6, MENU2.x + 300, MENU2.y + ITEM_Y.compress],
+    [22.95, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22], [23.3, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22],
+    [24.0, 1580, 610], [25.2, 1600, 640],
+  ]);
+  const curO = win(t, 10.65, 25.2, 0.3);
+  put($('cursor'), cx - 3, cy - 2, curO, (t > 12.55 && t < 12.68) || (t > 15.3 && t < 15.42) || (t > 21.5 && t < 21.63) || (t > 23.28 && t < 23.4) || (t > 23.98 && t < 24.1) ? 0.88 : 1);
+
+  // click ripples: right-clicks, then left-clicks on JPG / To a size / Compress
+  const clicks = [[12.58, MENU1.x, MENU1.y], [15.32, MENU1.x + 380, MENU1.y + ITEM_Y.convert - 8], [21.52, MENU2.x, MENU2.y + 330], [23.3, MENU2.x + 420, MENU2.y + ITEM_Y.compress + 4 * 44 - 22], [24.0, 1580, 610]];
+  const c = clicks.find(([at]) => t >= at && t < at + 0.45);
+  if (c) put($('clickA'), c[1], c[2], 1 - prog(t, c[0], c[0] + 0.45, E.lin), lerp(0.3, 1.4, prog(t, c[0], c[0] + 0.45)));
+  else put($('clickA'), 0, 0, 0);
+  if (!menuShown) put($('menu'), 0, 0, 0);
+
+  // camera: [t, focusX, focusY] and [t, scale]
+  const [fx, fy] = track(t, [[10.9, 960, 540], [11.7, 1065, 690], [15.7, 1065, 690], [16.5, 1150, 610], [20.45, 1150, 610], [21.2, 1200, 560], [23.35, 1200, 560], [24.0, 960, 540]]);
+  const [cs] = track(t, [[10.9, 1, 0], [11.7, 1.32, 0], [15.7, 1.32, 0], [16.5, 1.24, 0], [20.45, 1.24, 0], [21.2, 1.12, 0], [23.35, 1.12, 0], [24.0, 1, 0]]);
+  cam.style.transform = `translate(${960 - fx * cs}px, ${540 - fy * cs}px) scale(${cs})`;
+
+  // ---- end card: the logo assembles itself, part by part
+  const endO = prog(t, 25.4, 25.8);
+  put($('end'), 0, 0, endO);
+  const tileK = prog(t, 25.45, 26.0, E.back);
+  $('lgTile').setAttribute('transform', `translate(512 512) scale(${lerp(0.2, 1, tileK)}) rotate(${lerp(-18, 0, tileK)}) translate(-512 -512)`);
+  $('lgTile').setAttribute('opacity', prog(t, 25.45, 25.7));
+  const mk = prog(t, 25.75, 26.25, E.back);
+  const press = Math.sin(clamp((t - 26.35) / 0.22) * Math.PI);
+  $('lgMouse').setAttribute('transform', `translate(0 ${lerp(140, 0, mk) + press * 10}) translate(490 540) scale(${1 - press * 0.035}) translate(-490 -540)`);
+  $('lgMouse').setAttribute('opacity', prog(t, 25.75, 26.0));
+  $('lgBtn').setAttribute('opacity', 0.35 + 0.65 * prog(t, 26.3, 26.45));
+  $('lgR1').setAttribute('stroke-dashoffset', 1 - prog(t, 26.45, 26.75));
+  $('lgR2').setAttribute('stroke-dashoffset', 1 - prog(t, 26.6, 26.95));
+  const wk = prog(t, 26.0, 26.6, E.out);
+  const spans = $('word').children;
+  spans[0].style.transform = `translateY(${lerp(110, 0, wk)}px)`;
+  spans[1].style.transform = `translateY(${lerp(110, 0, prog(t, 26.12, 26.72, E.out))}px)`;
+  $('word').style.opacity = prog(t, 26.0, 26.3);
+  put($('tag'), 0, lerp(16, 0, prog(t, 26.75, 27.2)), prog(t, 26.75, 27.1));
+  put($('url'), 0, lerp(16, 0, prog(t, 27.6, 28.0)), prog(t, 27.6, 27.9));
+  const endScale = lerp(1, 1.03, prog(t, 26.0, DURATION, E.lin));
+  $('endInner').style.transform = `scale(${endScale})`;
+  // gentle idle: ripples breathe once more near the end
+  const again = prog(t, 28.6, 29.2, E.inOut);
+  if (t > 28.6) { $('lgR1').setAttribute('stroke-opacity', 1 - 0.5 * Math.sin(again * Math.PI)); }
+}
+
+render(0);
+// Preview: open the page and press space to play in real time.
+let playing = false, t0 = 0;
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space') return;
+  playing = !playing; t0 = performance.now();
+  const audio = document.getElementById('vo');
+  if (playing && audio) { audio.currentTime = 0; audio.play(); }
+  const step = () => { if (!playing) return; const t = (performance.now() - t0) / 1000; render(t); if (t < DURATION) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+});
+</script>
+<audio id="vo" src="../voice/take1.mp3" preload="auto"></audio>
+</body>
+</html>

@@ -2,13 +2,13 @@
 //! user's registry hive: no administrator rights, nothing system-wide.
 
 use anyhow::Result;
-use morph_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, SHELL_PACKAGE};
+use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, SHELL_PACKAGE};
 use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
 
-const VERB: &str = "Morph";
-const PROG_ID: &str = "Morph.Convert";
+const VERB: &str = "RightClickConvert";
+const PROG_ID: &str = "RightClickConvert.File";
 
 fn base(ext: &str) -> String {
     format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell\\{VERB}")
@@ -128,37 +128,37 @@ fn install_registry() -> Result<()> {
     write_icons();
     let squeeze_icon = install_dir().join("compress.ico").to_string_lossy().to_string();
     for (ext, kind) in all_exts() {
-        write_menu(&hkcu, &base(ext), "Convert with Morph", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
+        write_menu(&hkcu, &base(ext), "RightClick Convert", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
         let _ = hkcu.delete_subkey_all(compress_base(ext));
         if compress_target(ext).is_some() {
-            write_menu(&hkcu, &compress_base(ext), "Compress with Morph", &squeeze_icon, compress_items(), &exe)?;
+            write_menu(&hkcu, &compress_base(ext), "RightClick Compress", &squeeze_icon, compress_items(), &exe)?;
         }
     }
-    // Folders: open Morph with everything inside.
+    // Folders: open RightClick Convert with everything inside.
     let dir = format!("Software\\Classes\\Directory\\shell\\{VERB}");
     let (key, _) = hkcu.create_subkey(&dir)?;
-    key.set_value("MUIVerb", &"Convert with Morph")?;
+    key.set_value("MUIVerb", &"RightClick Convert")?;
     key.set_value("Icon", &format!("\"{exe}\",0"))?;
     let (c, _) = hkcu.create_subkey(format!("{dir}\\command"))?;
     c.set_value("", &format!("\"{exe}\" --open \"%1\""))?;
-    // "Open with > Morph": a top-level route on Windows 11. This never
+    // "Open with > RightClick Convert": a top-level route on Windows 11. This never
     // changes which app opens a file by default.
     let (prog, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROG_ID}"))?;
     prog.set_value("", &"File to convert")?;
     prog.set_value("FriendlyTypeName", &"File to convert")?;
     let (app, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROG_ID}\\Application"))?;
-    app.set_value("ApplicationName", &"Morph")?;
+    app.set_value("ApplicationName", &"RightClick Convert")?;
     app.set_value("ApplicationDescription", &"Convert and compress files")?;
     app.set_value("ApplicationIcon", &format!("\"{exe}\",0"))?;
     let (icon, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROG_ID}\\DefaultIcon"))?;
     icon.set_value("", &format!("\"{exe}\",0"))?;
     let (open, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROG_ID}\\shell\\open\\command"))?;
     open.set_value("", &format!("\"{exe}\" --open \"%1\""))?;
-    let (appkey, _) = hkcu.create_subkey("Software\\Classes\\Applications\\morph.exe")?;
-    appkey.set_value("FriendlyAppName", &"Morph")?;
-    let (appcmd, _) = hkcu.create_subkey("Software\\Classes\\Applications\\morph.exe\\shell\\open\\command")?;
+    let (appkey, _) = hkcu.create_subkey("Software\\Classes\\Applications\\rightclick-convert.exe")?;
+    appkey.set_value("FriendlyAppName", &"RightClick Convert")?;
+    let (appcmd, _) = hkcu.create_subkey("Software\\Classes\\Applications\\rightclick-convert.exe\\shell\\open\\command")?;
     appcmd.set_value("", &format!("\"{exe}\" --open \"%1\""))?;
-    let (types, _) = hkcu.create_subkey("Software\\Classes\\Applications\\morph.exe\\SupportedTypes")?;
+    let (types, _) = hkcu.create_subkey("Software\\Classes\\Applications\\rightclick-convert.exe\\SupportedTypes")?;
     for (ext, _) in all_exts() {
         types.set_value(format!(".{ext}"), &"")?;
         let (owp, _) = hkcu.create_subkey(format!("Software\\Classes\\.{ext}\\OpenWithProgids"))?;
@@ -171,7 +171,7 @@ fn install_registry() -> Result<()> {
 fn remove_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let _ = hkcu.delete_subkey_all(format!("Software\\Classes\\{PROG_ID}"));
-    let _ = hkcu.delete_subkey_all("Software\\Classes\\Applications\\morph.exe");
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\Applications\\rightclick-convert.exe");
     for (ext, _) in all_exts() {
         if let Ok(k) = hkcu.open_subkey_with_flags(format!("Software\\Classes\\.{ext}\\OpenWithProgids"), KEY_SET_VALUE) {
             let _ = k.delete_value(PROG_ID);
@@ -205,7 +205,7 @@ fn notify_shell() {
 // ------------------------------------------------ Windows 11 menu (package)
 //
 // The top level of the Windows 11 right-click menu only accepts entries from
-// apps that Windows knows as a "package". Morph registers a small one that
+// apps that Windows knows as a "package". RightClick Convert registers a small one that
 // points at its own folder: no installer, no administrator rights, and it is
 // removed again with one command.
 
@@ -218,9 +218,9 @@ fn install_dir() -> PathBuf {
 
 /// Is the Explorer extension library sitting next to the app?
 fn modern_available() -> bool {
-    // MORPH_CLASSIC_MENU lets tests exercise the fallback that PCs without
+    // RCC_CLASSIC_MENU lets tests exercise the fallback that PCs without
     // Developer Mode get.
-    std::env::var_os("MORPH_CLASSIC_MENU").is_none() && install_dir().join("morph_shell.dll").exists()
+    std::env::var_os("RCC_CLASSIC_MENU").is_none() && install_dir().join("rcc_shell.dll").exists()
 }
 
 fn package_registered() -> bool {
@@ -238,30 +238,30 @@ fn manifest() -> String {
     let mut classes = String::new();
     for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
         classes.push_str(&format!(
-            "              <com:Class Id=\"{}\" Path=\"morph_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
             guid_string(shell_clsid(kind))
         ));
     }
     for kind in COMPRESS_KINDS {
         classes.push_str(&format!(
-            "              <com:Class Id=\"{}\" Path=\"morph_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
             guid_string(shell_compress_clsid(kind))
         ));
     }
     let mut types = String::new();
     for (ext, kind) in all_exts() {
         let squeeze = if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
-            format!("<desktop4:Verb Id=\"MorphCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
+            format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind)))
         } else {
             String::new()
         };
         types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"MorphConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>{squeeze}</desktop4:ItemType>\n",
             guid_string(shell_clsid(Some(kind)))
         ));
     }
     types.push_str(&format!(
-        "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"MorphConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
+        "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
         guid_string(shell_clsid(None))
     ));
     let version = format!("{}.0", env!("CARGO_PKG_VERSION"));
@@ -276,10 +276,10 @@ fn manifest() -> String {
   xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
-  <Identity Name="{SHELL_PACKAGE}" Publisher="CN=Morph" Version="{version}" ProcessorArchitecture="x64"/>
+  <Identity Name="{SHELL_PACKAGE}" Publisher="CN=RightClick Convert" Version="{version}" ProcessorArchitecture="x64"/>
   <Properties>
-    <DisplayName>Morph</DisplayName>
-    <PublisherDisplayName>Morph</PublisherDisplayName>
+    <DisplayName>RightClick Convert</DisplayName>
+    <PublisherDisplayName>RightClick Convert</PublisherDisplayName>
     <Logo>menu-150.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
   </Properties>
@@ -294,8 +294,8 @@ fn manifest() -> String {
     <rescap:Capability Name="unvirtualizedResources"/>
   </Capabilities>
   <Applications>
-    <Application Id="Morph" Executable="morph.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-      <uap:VisualElements DisplayName="Morph" Description="Convert and compress files" BackgroundColor="transparent"
+    <Application Id="RightClickConvert" Executable="rightclick-convert.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements DisplayName="RightClick Convert" Description="Convert and compress files" BackgroundColor="transparent"
         Square150x150Logo="menu-150.png" Square44x44Logo="menu-44.png" AppListEntry="none"/>
       <Extensions>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
@@ -304,7 +304,7 @@ fn manifest() -> String {
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="Morph right-click menu">
+            <com:SurrogateServer DisplayName="RightClick Convert right-click menu">
 {classes}            </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>
@@ -332,7 +332,7 @@ fn powershell(script: &str) -> (bool, String) {
 }
 
 fn log(text: &str) {
-    if let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Morph")) {
+    if let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RightClick Convert")) {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::write(dir.join("menu-install.log"), text);
     }
@@ -388,13 +388,13 @@ fn remove_classic_verbs() {
 
 /// Turn the right-click menu on. Prefers the Windows 11 top-level entry and
 /// keeps the classic one only when that is not possible, so the menu never
-/// shows Morph twice.
+/// shows RightClick Convert twice.
 pub fn install() -> Result<()> {
     install_registry()?;
     if modern_available() && register_package() {
         remove_classic_verbs();
     } else {
-        // Never show Morph twice: no top-level entry alongside the classic one.
+        // Never show RightClick Convert twice: no top-level entry alongside the classic one.
         unregister_package();
     }
     Ok(())

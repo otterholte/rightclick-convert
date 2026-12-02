@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Morph</title>
+<title>RightClick Convert</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="titlebar" data-tauri-drag-region>
-  <div class="brand"><img src="icon.png" alt=""><span>Morph</span></div>
+  <div class="brand"><img src="icon.png" alt=""><span>RightClick Convert</span></div>
   <div class="tb-right">
     <button class="tb-link" id="btn-settings" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg>
@@ -32,7 +32,7 @@
   </div>
   <div class="tip" id="tip">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>
-    <span id="tip-text"><b>Faster:</b> right-click files in File Explorer and choose <b>Convert with Morph</b>.</span>
+    <span id="tip-text"><b>Faster:</b> right-click files in File Explorer and choose <b>RightClick Convert</b>.</span>
     <span class="spacer"></span>
     <button class="btn small" id="tip-action" type="button" hidden>Turn on</button>
   </div>
@@ -124,7 +124,7 @@
   <div class="dlg-head"><h2>Settings</h2><button class="btn small ghost" id="settings-close" type="button">Done</button></div>
   <div class="dlg-body">
     <div class="opt">
-      <div class="lbl"><b>Right-click menu</b><span>Adds "Convert with Morph" when you right-click files in File Explorer.</span></div>
+      <div class="lbl"><b>Right-click menu</b><span>Adds "RightClick Convert" when you right-click files in File Explorer.</span></div>
       <label class="switch"><input type="checkbox" id="set-menu"><i></i></label>
     </div>
     <div class="opt">
@@ -144,26 +144,26 @@
       </select>
     </div>
     <div class="opt">
-      <div class="lbl"><b>Desktop shortcut</b><span>Keep a Morph icon on the desktop.</span></div>
+      <div class="lbl"><b>Desktop shortcut</b><span>Keep a RightClick Convert icon on the desktop.</span></div>
       <label class="switch"><input type="checkbox" id="set-desktop"><i></i></label>
     </div>
   </div>
-  <div class="dlg-foot"><span id="about">Morph 1.0</span><span>Free. Files never leave this PC.</span></div>
+  <div class="dlg-foot"><span id="about">RightClick Convert 1.0</span><span>Free. Files never leave this PC.</span></div>
 </dialog>
 
 <dialog id="welcome" class="welcome">
   <div class="w-head">
     <img src="icon.png" alt="">
-    <h2>Welcome to Morph</h2>
+    <h2>Welcome to RightClick Convert</h2>
     <p>Three quick choices. You can change them any time in Settings.</p>
   </div>
   <div class="w-body">
     <div class="opt">
-      <div class="lbl"><b>Add Morph to the right-click menu</b><span>Convert or compress files straight from File Explorer.</span></div>
+      <div class="lbl"><b>Add RightClick Convert to the right-click menu</b><span>Convert or compress files straight from File Explorer.</span></div>
       <label class="switch"><input type="checkbox" id="w-menu" checked><i></i></label>
     </div>
     <div class="opt">
-      <div class="lbl"><b>Add a shortcut to the desktop</b><span>You can also find Morph in the Start menu.</span></div>
+      <div class="lbl"><b>Add a shortcut to the desktop</b><span>You can also find RightClick Convert in the Start menu.</span></div>
       <label class="switch"><input type="checkbox" id="w-desktop" checked><i></i></label>
     </div>
     <div class="w-name">

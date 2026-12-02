@@ -6,7 +6,7 @@ fn main() {
     // "asInvoker" matters: Windows assumes anything called "setup" needs
     // administrator rights unless the program says otherwise.
     res.set_manifest_file("setup.manifest");
-    res.set("ProductName", "Morph");
-    res.set("FileDescription", "Morph Setup");
+    res.set("ProductName", "RightClick Convert");
+    res.set("FileDescription", "RightClick Convert Setup");
     res.compile().expect("could not embed the installer's icon and manifest");
 }

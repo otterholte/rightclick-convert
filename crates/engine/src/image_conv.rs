@@ -365,7 +365,7 @@ fn encode_avif_libaom(px: &Pixels, crf: u32, full_chroma: bool) -> Result<Vec<u8
     use std::process::Stdio;
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = std::env::temp_dir().join(format!("morph-{}-{n}.avif", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("rcc-{}-{n}.avif", std::process::id()));
     // Full colour detail when quality matters most, 4:2:0 when size does.
     let fmt = if full_chroma { "yuv444p" } else { "yuv420p" };
     let vf = format!("scale=out_color_matrix=bt709:out_range=full,format={fmt}");

@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 out = ROOT / "testdata" / "out" / "_timing"
 shutil.rmtree(out, ignore_errors=True)
 t0 = time.time()
-p = subprocess.Popen([str(ROOT / "target/release/morph-cli.exe"), *sys.argv[1:], "--out", str(out)],
+p = subprocess.Popen([str(ROOT / "target/release/rcc-cli.exe"), *sys.argv[1:], "--out", str(out)],
                      stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
 for line in p.stdout:
     e = json.loads(line)
