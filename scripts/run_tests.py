@@ -376,7 +376,8 @@ def main():
             names = sorted(p.name for p in d.iterdir())
             results.append(("size", f"naming-{style}", "ok" if want_name in names else "FAIL", ", ".join(names), time.time() - t0))
 
-    # Report    width = max(len(r[1]) for r in results) if results else 10
+    # Report
+    width = max(len(r[1]) for r in results) if results else 10
     bad = [r for r in results if r[2] != "ok"]
     last = None
     for g, name, status, detail, secs in results:
