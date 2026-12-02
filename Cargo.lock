@@ -2777,6 +2777,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "morph-catalog"
+version = "1.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "morph-engine"
 version = "1.0.0"
 dependencies = [
@@ -2787,6 +2794,7 @@ dependencies = [
  "imagequant",
  "jpeg-encoder",
  "lopdf",
+ "morph-catalog",
  "oxipng",
  "pdfium-render",
  "quick-xml",
@@ -2801,6 +2809,15 @@ dependencies = [
  "windows-sys 0.61.2",
  "winreg",
  "zip",
+]
+
+[[package]]
+name = "morph-shell"
+version = "1.0.0"
+dependencies = [
+ "morph-catalog",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

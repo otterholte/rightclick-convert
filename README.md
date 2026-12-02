@@ -20,13 +20,17 @@ Plus: compression (Off, Light, Balanced, Max) on its own or while converting,
 resize, combine images into one PDF, merge PDFs, join audio files, even out
 loudness. Office conversions use the copy of Microsoft Office on the PC.
 
-Originals are never changed or overwritten. A file that fails is retried up to
-three times before it is reported.
+Originals are never changed or overwritten. A result saved next to a file of the
+same name is named by its type (`photo (JPG)`), because Windows hides file
+extensions by default. A file that fails is retried up to three times before it
+is reported.
 
 ## Layout
 
 - `crates/engine` – the conversion engine (Rust). `morph-cli` is a small command-line front end for tests.
-- `crates/app` – the Windows app (Tauri): main window, right-click toast, registry integration.
+- `crates/catalog` – which formats convert to which; shared by everything.
+- `crates/app` – the Windows app (Tauri): main window, right-click toast, menu registration.
+- `crates/shellext` – `morph_shell.dll`, the Windows 11 top-level right-click entry. Registered as a small unsigned package pointing at the install folder, which needs Developer Mode; without it Morph falls back to the classic menu under "Show more options".
 - `ui` – the interface (plain HTML, CSS, JS).
 - `vendor` – `ffmpeg.exe` and `pdfium.dll` (not in git).
 - `scripts` – install, uninstall, test data and test runners.

@@ -219,3 +219,42 @@ pub fn kind_label(kind: Kind, n: usize) -> String {
     };
     format!("{} {}", n, if n == 1 { one } else { many })
 }
+
+// ------------------------------------------------- File Explorer extension
+
+/// Package name of the Windows 11 right-click menu extension.
+pub const SHELL_PACKAGE: &str = "Morph.Converter";
+
+pub const KINDS: [Kind; 7] = [
+    Kind::Image,
+    Kind::Video,
+    Kind::Audio,
+    Kind::Pdf,
+    Kind::Document,
+    Kind::Spreadsheet,
+    Kind::Presentation,
+];
+
+/// COM class id of the menu entry for one kind of file; `None` is the entry
+/// for folders. The app writes these into the package manifest and the
+/// extension answers to them, so they must come from one place.
+pub fn shell_clsid(kind: Option<Kind>) -> u128 {
+    let n: u128 = match kind {
+        None => 0,
+        Some(k) => 1 + KINDS.iter().position(|x| *x == k).unwrap_or(0) as u128,
+    };
+    0x6D0A7F51_3C2E_4B8A_9E41_5A1B6F2C7D00 + n
+}
+
+pub fn shell_kind_of_clsid(clsid: u128) -> Option<Option<Kind>> {
+    if clsid == shell_clsid(None) {
+        return Some(None);
+    }
+    KINDS.iter().find(|k| shell_clsid(Some(**k)) == clsid).map(|k| Some(*k))
+}
+
+/// `6D0A7F51-3C2E-4B8A-9E41-5A1B6F2C7D00` form, as manifests want it.
+pub fn guid_string(v: u128) -> String {
+    let h = format!("{v:032X}");
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}

@@ -2,7 +2,8 @@
 //! user's registry hive: no administrator rights, nothing system-wide.
 
 use anyhow::Result;
-use morph_engine::catalog::{all_exts, compress_target, targets_for_ext, Kind};
+use morph_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, targets_for_ext, Kind, KINDS, SHELL_PACKAGE};
+use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
 
@@ -20,6 +21,10 @@ fn exe() -> String {
 }
 
 pub fn is_installed() -> bool {
+    package_registered() || classic_installed()
+}
+
+fn classic_installed() -> bool {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     match hkcu.open_subkey(format!("{}\\shell\\90options\\command", base("jpg"))) {
         Ok(k) => k
@@ -65,7 +70,8 @@ fn items_for(ext: &str, kind: Kind) -> Vec<Item> {
     items
 }
 
-pub fn install() -> Result<()> {
+/// The classic menu (under "Show more options" on Windows 11) and "Open with".
+fn install_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exe = exe();
     for (ext, kind) in all_exts() {
@@ -121,7 +127,7 @@ pub fn install() -> Result<()> {
     Ok(())
 }
 
-pub fn remove() -> Result<()> {
+fn remove_registry() -> Result<()> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let _ = hkcu.delete_subkey_all(format!("Software\\Classes\\{PROG_ID}"));
     let _ = hkcu.delete_subkey_all("Software\\Classes\\Applications\\morph.exe");
@@ -152,4 +158,190 @@ pub fn remove() -> Result<()> {
 fn notify_shell() {
     use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
+}
+
+// ------------------------------------------------ Windows 11 menu (package)
+//
+// The top level of the Windows 11 right-click menu only accepts entries from
+// apps that Windows knows as a "package". Morph registers a small one that
+// points at its own folder: no installer, no administrator rights, and it is
+// removed again with one command.
+
+fn install_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default()
+}
+
+/// Is the Explorer extension library sitting next to the app?
+fn modern_available() -> bool {
+    install_dir().join("morph_shell.dll").exists()
+}
+
+fn package_registered() -> bool {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(packages) = hkcu.open_subkey(
+        "Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages",
+    ) else {
+        return false;
+    };
+    let prefix = format!("{}_", SHELL_PACKAGE.to_lowercase());
+    packages.enum_keys().flatten().any(|k| k.to_lowercase().starts_with(&prefix))
+}
+
+fn manifest() -> String {
+    let mut classes = String::new();
+    for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
+        classes.push_str(&format!(
+            "              <com:Class Id=\"{}\" Path=\"morph_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            guid_string(shell_clsid(kind))
+        ));
+    }
+    let mut types = String::new();
+    for (ext, kind) in all_exts() {
+        types.push_str(&format!(
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"MorphConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+            guid_string(shell_clsid(Some(kind)))
+        ));
+    }
+    types.push_str(&format!(
+        "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"MorphConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
+        guid_string(shell_clsid(None))
+    ));
+    let version = format!("{}.0", env!("CARGO_PKG_VERSION"));
+    format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
+  <Identity Name="{SHELL_PACKAGE}" Publisher="CN=Morph" Version="{version}" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>Morph</DisplayName>
+    <PublisherDisplayName>Morph</PublisherDisplayName>
+    <Logo>menu-150.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us"/>
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+    <rescap:Capability Name="unvirtualizedResources"/>
+  </Capabilities>
+  <Applications>
+    <Application Id="Morph" Executable="morph.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements DisplayName="Morph" Description="Convert and compress files" BackgroundColor="transparent"
+        Square150x150Logo="menu-150.png" Square44x44Logo="menu-44.png" AppListEntry="none"/>
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+{types}          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Morph right-click menu">
+{classes}            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>
+"#
+    )
+}
+
+fn powershell(script: &str) -> (bool, String) {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .creation_flags(0x0800_0000)
+        .output();
+    match out {
+        Ok(o) => (
+            o.status.success(),
+            format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)),
+        ),
+        Err(e) => (false, e.to_string()),
+    }
+}
+
+fn log(text: &str) {
+    if let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Morph")) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("menu-install.log"), text);
+    }
+}
+
+fn register_package() -> bool {
+    let dir = install_dir();
+    let files: [(&str, &[u8]); 2] = [
+        ("menu-44.png", include_bytes!("../icons/icon-44.png")),
+        ("menu-150.png", include_bytes!("../icons/icon-150.png")),
+    ];
+    for (name, bytes) in files {
+        if std::fs::write(dir.join(name), bytes).is_err() {
+            return false;
+        }
+    }
+    let manifest_path = dir.join("AppxManifest.xml");
+    if std::fs::write(&manifest_path, manifest()).is_err() {
+        return false;
+    }
+    let quote = |p: &Path| p.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; \
+         Get-AppxPackage -Name '{SHELL_PACKAGE}' | Remove-AppxPackage; \
+         Add-AppxPackage -Register '{}' -ExternalLocation '{}'",
+        quote(&manifest_path),
+        quote(&dir)
+    );
+    let (ok, output) = powershell(&script);
+    log(&format!("register ok={ok}\n{output}"));
+    ok && package_registered()
+}
+
+fn unregister_package() {
+    if package_registered() {
+        let (ok, output) = powershell(&format!(
+            "$ProgressPreference='SilentlyContinue'; Get-AppxPackage -Name '{SHELL_PACKAGE}' | Remove-AppxPackage"
+        ));
+        log(&format!("unregister ok={ok}\n{output}"));
+    }
+}
+
+/// Only the classic right-click entries; "Open with" stays.
+fn remove_classic_verbs() {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    for (ext, _) in all_exts() {
+        let _ = hkcu.delete_subkey_all(base(ext));
+    }
+    let _ = hkcu.delete_subkey_all(format!("Software\\Classes\\Directory\\shell\\{VERB}"));
+    notify_shell();
+}
+
+/// Turn the right-click menu on. Prefers the Windows 11 top-level entry and
+/// keeps the classic one only when that is not possible, so the menu never
+/// shows Morph twice.
+pub fn install() -> Result<()> {
+    install_registry()?;
+    if modern_available() && register_package() {
+        remove_classic_verbs();
+    }
+    Ok(())
+}
+
+pub fn remove() -> Result<()> {
+    unregister_package();
+    remove_registry()
 }

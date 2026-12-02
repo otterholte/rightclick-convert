@@ -1,7 +1,7 @@
 //! Morph's conversion engine. No UI in here: the app, the right-click menu and
 //! the tests all drive the same code.
 
-pub mod catalog;
+pub use morph_catalog as catalog;
 pub mod image_conv;
 pub mod media;
 pub mod office;

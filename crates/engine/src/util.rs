@@ -90,7 +90,31 @@ pub fn output_path(input: &Path, out_dir: Option<&Path>, suffix: &str, ext: &str
         .map(Path::to_path_buf)
         .or_else(|| input.parent().map(Path::to_path_buf))
         .unwrap_or_default();
-    unique_path(&dir, &format!("{}{}", stem_of(input), suffix), ext)
+    let stem = stem_of(input);
+    // Windows hides file extensions by default, so "photo.jfif" and
+    // "photo.jpg" look identical side by side. When the result would sit next
+    // to a file of the same name, say what it is: "photo (JPG)".
+    if suffix.is_empty() && !ext.is_empty() && shares_name(&dir, input, &stem) {
+        return unique_path(&dir, &format!("{stem} ({})", ext.to_uppercase()), ext);
+    }
+    unique_path(&dir, &format!("{stem}{suffix}"), ext)
+}
+
+/// Does `dir` already hold a file called `stem` (with any extension)?
+fn shares_name(dir: &Path, input: &Path, stem: &str) -> bool {
+    // Saving beside the original: the original itself is that file.
+    if input.parent().map(|p| p == dir).unwrap_or(false) && input.exists() {
+        return true;
+    }
+    let wanted = stem.to_lowercase();
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten().any(|e| {
+                let p = e.path();
+                p.is_file() && p.file_stem().map(|s| s.to_string_lossy().to_lowercase() == wanted).unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
 }
 
 static CLAIMS: OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> = OnceLock::new();

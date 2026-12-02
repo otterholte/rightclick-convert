@@ -76,7 +76,7 @@ pub fn to_images(
         .unwrap_or_default();
     let stem = stem_of(input);
     let (folder, single) = if n == 1 {
-        (dir.clone(), Some(unique_path(&dir, &stem, target)))
+        (dir.clone(), Some(output_path(input, opts.out_dir.as_deref(), "", target)))
     } else {
         let f = unique_path(&dir, &format!("{stem} pages"), "");
         std::fs::create_dir_all(&f).map_err(|e| anyhow!("Could not create a folder for the pages: {e}"))?;

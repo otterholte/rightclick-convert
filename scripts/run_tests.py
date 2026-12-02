@@ -228,9 +228,22 @@ def main():
         clash.mkdir(parents=True)
         (clash / "logo.jpg").write_bytes(b"precious")
         events, secs = run(["--to", "jpg", IN / "logo.png", "--out", clash])
-        ok = (clash / "logo.jpg").read_bytes() == b"precious" and (clash / "logo (2).jpg").exists()
+        ok = (clash / "logo.jpg").read_bytes() == b"precious" and (clash / "logo (JPG).jpg").exists()
         results.append(("image", "never-overwrites", "ok" if ok else "FAIL", "existing file untouched" if ok else str(list(clash.iterdir())), secs))
 
+        # Beside the original, the result says what it is (Windows hides extensions).
+        beside = OUT / "beside"
+        if beside.exists():
+            shutil.rmtree(beside)
+        beside.mkdir(parents=True)
+        shutil.copy(IN / "gray.jpg", beside / "holiday.jfif")
+        t0 = time.time()
+        run(["--to", "jpg", beside / "holiday.jfif"])
+        run(["--to", "png", beside / "holiday.jfif"])
+        run(["--to", "png", beside / "holiday.jfif"])
+        names = sorted(p.name for p in beside.iterdir())
+        want_names = ["holiday (JPG).jpg", "holiday (PNG) (2).png", "holiday (PNG).png", "holiday.jfif"]
+        results.append(("image", "names-result-by-type", "ok" if names == want_names else "FAIL", ", ".join(names), time.time() - t0))
         # Bad input is reported, not crashed on.
         bad = OUT / "_bad"
         bad.mkdir(parents=True, exist_ok=True)

@@ -7,12 +7,15 @@ $exe = Join-Path $dest 'morph.exe'
 
 $needed = @(
   (Join-Path $root 'target\release\morph.exe'),
+  (Join-Path $root 'target\release\morph_shell.dll'),
   (Join-Path $root 'vendor\ffmpeg.exe'),
   (Join-Path $root 'vendor\pdfium.dll')
 )
 foreach ($f in $needed) { if (-not (Test-Path $f)) { throw "Missing $f - build first." } }
 
 # Close any running copy of the installed app so its files can be replaced.
+# Unregistering the menu package first lets Windows release its library.
+Get-AppxPackage -Name 'Morph.Converter' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue
 Get-Process morph -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 
