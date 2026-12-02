@@ -264,7 +264,7 @@ def main():
         time.sleep(0.35)
         shutil.copy(IN / "gray.jpg", late / "late.jfif")
         out, _ = proc.communicate(timeout=60)
-        ok = (late / "late.png").exists() and '"itemFailed"' not in out
+        ok = (late / "late (PNG).png").exists() and '"itemFailed"' not in out
         results.append(("image", "retries-until-it-works", "ok" if ok else "FAIL", "recovered on a later attempt" if ok else out[-300:], time.time() - t0))
     if want(groups, "video"):
         def codec(name):
