@@ -24,8 +24,11 @@ impl Default for Settings {
 }
 
 pub fn path() -> PathBuf {
-    std::env::var_os("APPDATA")
-        .map(PathBuf::from)
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"));
+    #[cfg(not(target_os = "macos"))]
+    let base = std::env::var_os("APPDATA").map(PathBuf::from);
+    base
         .unwrap_or_else(std::env::temp_dir)
         .join("RightClick Convert")
         .join("settings.json")

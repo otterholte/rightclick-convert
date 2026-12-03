@@ -24,6 +24,27 @@ fn main() {
             "--normalize" => opts.normalize = true,
             "--no-gpu" => opts.gpu = false,
             "--quiet" => quiet = true,
+            // What the Mac Finder extension needs to build its menu.
+            "--menu-catalog" => {
+                use rcc_engine::catalog::{all_exts, compress_target, targets_for_ext, targets_for_kind, KINDS};
+                let list = |ts: Vec<rcc_engine::catalog::Target>| {
+                    ts.iter().map(|t| serde_json::json!({ "id": t.id, "label": t.label })).collect::<Vec<_>>()
+                };
+                let mut exts = serde_json::Map::new();
+                for (ext, kind) in all_exts() {
+                    exts.insert(
+                        ext.to_string(),
+                        serde_json::json!({ "kind": kind, "targets": list(targets_for_ext(ext)), "compress": compress_target(ext).is_some() }),
+                    );
+                }
+                let mut kinds = serde_json::Map::new();
+                for kind in KINDS {
+                    let key = serde_json::to_value(kind).unwrap().as_str().unwrap_or_default().to_string();
+                    kinds.insert(key, serde_json::json!(list(targets_for_kind(kind))));
+                }
+                println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds }));
+                return;
+            }
             "--catalog" => {
                 let mut map = serde_json::Map::new();
                 for (ext, kind) in rcc_engine::catalog::all_exts() {

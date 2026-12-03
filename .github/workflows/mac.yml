@@ -1,0 +1,56 @@
+# Builds the Mac version on one of GitHub's Mac computers and tests it there:
+# every conversion, the Finder menu's logic, the installed app, its Finder
+# extension and a real right-click hand-over. The .dmg and screenshots are
+# attached to each run.
+name: Mac
+
+on:
+  push:
+    branches: [main, mac-version]
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust for Apple Silicon and Intel
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: FFmpeg and PDFium for Mac
+        run: bash mac/fetch_tools.sh
+
+      - name: Build the app
+        run: bash mac/build.sh
+
+      - name: Finder menu tests
+        run: |
+          swiftc -parse-as-library mac/finder/MenuPlan.swift mac/finder/MenuPlanTests.swift -o dist/mac/work/menu-tests
+          dist/mac/work/menu-tests dist/mac/work/menu.json
+
+      - name: Test files
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 scripts/make_testdata.py
+
+      - name: Every conversion
+        env:
+          RCC_CLI: ${{ github.workspace }}/target/aarch64-apple-darwin/release/rcc-cli
+        run: python3 scripts/run_tests.py
+
+      - name: Installed app, Finder extension and right-click hand-over
+        if: always()
+        run: bash mac/ci_checks.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RightClick-Convert-mac
+          path: |
+            dist/mac/RightClick-Convert-mac.dmg
+            dist/mac/shots/
+          if-no-files-found: warn

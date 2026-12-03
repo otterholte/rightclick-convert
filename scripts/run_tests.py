@@ -11,8 +11,9 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "testdata" / "in"
 OUT = ROOT / "testdata" / "out"
-CLI = ROOT / "target" / "release" / "rcc-cli.exe"
-FF = ROOT / "vendor" / "ffmpeg.exe"
+EXE = ".exe" if sys.platform == "win32" else ""
+CLI = Path(__import__("os").environ.get("RCC_CLI", ROOT / "target" / "release" / f"rcc-cli{EXE}"))
+FF = ROOT / "vendor" / f"ffmpeg{EXE}"
 
 SAMPLES = {
     "jpg": "photo.jpg", "jpeg": "sideways.jpeg", "jfif": "download.jfif", "png": "logo.png", "webp": "picture.webp",
@@ -147,7 +148,9 @@ def main():
 
     # 1. Every format -> every target the catalog offers.
     for ext, sample in SAMPLES.items():
-        entry = catalog[ext]
+        entry = catalog.get(ext)
+        if entry is None:  # not offered on this system (Office files on a Mac)
+            continue
         g = GROUPS[entry["kind"]]
         if not want(groups, g) or not (IN / sample).exists():
             continue
@@ -330,7 +333,7 @@ def main():
         (bad / "broken.pdf").write_bytes(b"%PDF-1.4 nonsense")
         case("corrupt-pdf-fails-cleanly", "pdf", ["--to", "jpg", bad / "broken.pdf"], "jpg", expect_fail="damaged")
 
-    if want(groups, "office"):
+    if want(groups, "office") and sys.platform == "win32":
         def docx_words(outs, fin):
             t = outs[0].read_text(encoding="utf-8", errors="replace")
             assert "Quarterly report" in t and "Café & résumé <tagged>" in t and "Widgets\t42" in t, t[-200:]

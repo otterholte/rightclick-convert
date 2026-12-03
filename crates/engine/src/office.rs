@@ -41,6 +41,12 @@ impl App {
     }
 }
 
+#[cfg(not(windows))]
+pub fn installed(_app: App) -> bool {
+    false
+}
+
+#[cfg(windows)]
 pub fn installed(app: App) -> bool {
     use winreg::enums::HKEY_CLASSES_ROOT;
     winreg::RegKey::predef(HKEY_CLASSES_ROOT)

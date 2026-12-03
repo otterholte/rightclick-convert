@@ -24,7 +24,7 @@
   <div class="dropzone" id="dropzone">
     <img src="icon.png" alt="">
     <h1>Drop files to convert</h1>
-    <p>Images, video, audio, PDFs and Office documents. Everything stays on this PC.</p>
+    <p data-mac="Images, video, audio and PDFs. Everything stays on this Mac.">Images, video, audio, PDFs and Office documents. Everything stays on this PC.</p>
     <div class="row">
       <button class="btn primary" id="btn-choose" type="button" style="height:46px;padding:0 22px;font-size:15px">Choose files</button>
       <button class="btn" id="btn-choose-folder" type="button" style="height:46px;padding:0 18px;font-size:15px">Choose a folder</button>
@@ -124,7 +124,7 @@
   <div class="dlg-head"><h2>Settings</h2><button class="btn small ghost" id="settings-close" type="button">Done</button></div>
   <div class="dlg-body">
     <div class="opt">
-      <div class="lbl"><b>Right-click menu</b><span>Adds "Convert" and "Compress" when you right-click files in File Explorer.</span></div>
+      <div class="lbl"><b>Right-click menu</b><span data-mac="Adds &quot;Convert&quot; and &quot;Compress&quot; when you right-click files in Finder.">Adds "Convert" and "Compress" when you right-click files in File Explorer.</span></div>
       <label class="switch"><input type="checkbox" id="set-menu"><i></i></label>
     </div>
     <div class="opt">
@@ -133,7 +133,7 @@
         <option value="off">Off</option><option value="light">Light</option><option value="balanced">Balanced</option><option value="max">Max</option>
       </select>
     </div>
-    <div class="opt">
+    <div class="opt win-only">
       <div class="lbl"><b>Use the graphics card for video</b><span id="set-gpu-sub">Much faster video conversion.</span></div>
       <label class="switch"><input type="checkbox" id="set-gpu"><i></i></label>
     </div>
@@ -143,32 +143,32 @@
         <option value="paren">photo (JPG)</option><option value="dash">photo-jpg</option><option value="plain">photo</option>
       </select>
     </div>
-    <div class="opt">
+    <div class="opt win-only">
       <div class="lbl"><b>Desktop shortcut</b><span>Keep a RightClick Convert icon on the desktop.</span></div>
       <label class="switch"><input type="checkbox" id="set-desktop"><i></i></label>
     </div>
   </div>
-  <div class="dlg-foot"><span id="about">RightClick Convert 1.0</span><span>Free. Files never leave this PC.</span></div>
+  <div class="dlg-foot"><span id="about">RightClick Convert 1.0</span><span data-mac="Free. Files never leave this Mac.">Free. Files never leave this PC.</span></div>
 </dialog>
 
 <dialog id="welcome" class="welcome">
   <div class="w-head">
     <img src="icon.png" alt="">
     <h2>Welcome to RightClick Convert</h2>
-    <p>Three quick choices. You can change them any time in Settings.</p>
+    <p data-mac="Two quick choices. You can change them any time in Settings.">Three quick choices. You can change them any time in Settings.</p>
   </div>
   <div class="w-body">
     <div class="opt">
-      <div class="lbl"><b>Add RightClick Convert to the right-click menu</b><span>Convert or compress files straight from File Explorer.</span></div>
+      <div class="lbl"><b>Add RightClick Convert to the right-click menu</b><span data-mac="Convert or compress files straight from Finder.">Convert or compress files straight from File Explorer.</span></div>
       <label class="switch"><input type="checkbox" id="w-menu" checked><i></i></label>
     </div>
-    <div class="opt">
+    <div class="opt win-only">
       <div class="lbl"><b>Add a shortcut to the desktop</b><span>You can also find RightClick Convert in the Start menu.</span></div>
       <label class="switch"><input type="checkbox" id="w-desktop" checked><i></i></label>
     </div>
     <div class="w-name">
       <b>How should converted files be named?</b>
-      <span>Windows hides endings like .jpg, so this is how you tell the new file from the original.</span>
+      <span data-mac="Finder often hides endings like .jpg, so this is how you tell the new file from the original.">Windows hides endings like .jpg, so this is how you tell the new file from the original.</span>
       <div class="choices" id="w-naming" role="radiogroup" aria-label="Naming converted files">
         <button type="button" class="choice" role="radio" data-n="paren" aria-checked="true"><span class="ex">photo (JPG)</span><span class="cap">Type in brackets</span></button>
         <button type="button" class="choice" role="radio" data-n="dash" aria-checked="false"><span class="ex">photo-jpg</span><span class="cap">Type after a dash</span></button>

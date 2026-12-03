@@ -1,8 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod gather;
-mod integration;
 mod settings;
+
+// The same three jobs, done the Windows way or the Mac way.
+#[cfg(windows)]
+mod gather;
+#[cfg(windows)]
+mod integration;
+#[cfg(windows)]
+mod setup;
+#[cfg(target_os = "macos")]
+#[path = "mac/gather.rs"]
+mod gather;
+#[cfg(target_os = "macos")]
+#[path = "mac/integration.rs"]
+mod integration;
+#[cfg(target_os = "macos")]
+#[path = "mac/setup.rs"]
 mod setup;
 
 use rcc_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
@@ -239,6 +253,22 @@ fn initial_files(state: tauri::State<AppState>) -> serde_json::Value {
     serde_json::json!({ "paths": files, "targetSize": state.target_size.swap(false, Ordering::Relaxed) })
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn reveal(path: String) {
+    let p = Path::new(&path);
+    let mut cmd = std::process::Command::new("/usr/bin/open");
+    if p.is_dir() {
+        cmd.arg(p);
+    } else if p.exists() {
+        cmd.arg("-R").arg(p); // select it in Finder
+    } else if let Some(parent) = p.parent() {
+        cmd.arg(parent);
+    }
+    let _ = cmd.spawn();
+}
+
+#[cfg(windows)]
 #[tauri::command]
 fn reveal(path: String) {
     use std::os::windows::process::CommandExt;
@@ -274,6 +304,7 @@ fn get_settings() -> serde_json::Value {
         "quickCompress": s.quick_compress,
         "gpu": s.gpu,
         "gpuAvailable": rcc_engine::media::nvenc_available(),
+        "platform": if cfg!(target_os = "macos") { "mac" } else { "windows" },
         "menu": integration::is_installed(),
         "naming": s.naming,
         "onboarded": s.onboarded,
@@ -458,6 +489,9 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         .manage(state)
         .invoke_handler(tauri::generate_handler![quick_state, quick_close, open_app, reveal])
         .setup(move |app| {
+            // A Mac toast is not an app of its own: no Dock icon, no menu bar.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let (w, h) = (480.0, 128.0);
             let mut builder = WebviewWindowBuilder::new(app, "toast", WebviewUrl::App("toast.html".into()))
                 .title("RightClick Convert")
@@ -535,15 +569,20 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
             finish_onboarding, set_desktop_shortcut
         ])
         .setup(|app| {
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("RightClick Convert")
                 .inner_size(1000.0, 700.0)
                 .min_inner_size(760.0, 540.0)
-                .decorations(false)
                 .shadow(true)
                 .center()
-                .visible(false)
-                .build()?;
+                .visible(false);
+            // Windows: the app draws its own title bar. Mac: the system's
+            // red/yellow/green buttons sit over the app's own header.
+            #[cfg(windows)]
+            let builder = builder.decorations(false);
+            #[cfg(target_os = "macos")]
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            let window = builder.build()?;
             let fallback = window.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1200));
@@ -558,13 +597,64 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
         })
         .build(tauri::generate_context!())
         .expect("RightClick Convert could not start");
-    app.run(|app, event| match event {
+    #[cfg(target_os = "macos")]
+    let started = std::time::Instant::now();
+    app.run(move |app, event| match event {
         tauri::RunEvent::ExitRequested { .. } => {
             app.state::<AppState>().cancel.store(true, Ordering::Relaxed);
         }
         tauri::RunEvent::Exit => rcc_engine::office::finish_cleanup(),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => {
+            // A click in the Finder menu arrives as a rightclickconvert:// link.
+            // If that link is what started the app, this copy only passes the
+            // job on and quits; otherwise the open window stays as it is.
+            let launched_by_link = started.elapsed() < std::time::Duration::from_millis(2500);
+            let mut handled = false;
+            for url in urls {
+                let Some(args) = finder_args(&url) else { continue };
+                handled = true;
+                let (flags, files): (Vec<&String>, Vec<PathBuf>) = {
+                    let flags = args.iter().take_while(|a| a.as_str() != "--").collect();
+                    let files = args.iter().skip_while(|a| a.as_str() != "--").skip(1).map(PathBuf::from).collect();
+                    (flags, files)
+                };
+                let flags: Vec<&str> = flags.iter().map(|s| s.as_str()).collect();
+                if flags.first() == Some(&"--open") && !launched_by_link {
+                    // The window is already open: give it the files.
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                    let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
+                    let target_size = flags.contains(&"--target-size");
+                    let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size }));
+                } else {
+                    spawn_self(&flags, &files);
+                }
+            }
+            if handled && launched_by_link {
+                app.exit(0);
+            }
+        }
         _ => {}
     });
+}
+
+/// The command a Finder menu click stands for:
+/// `rightclickconvert://run?a=--quick&a=jpg&a=--&a=/path/one&a=/path/two`.
+#[cfg(target_os = "macos")]
+fn finder_args(url: &tauri::Url) -> Option<Vec<String>> {
+    if url.scheme() != "rightclickconvert" {
+        return None;
+    }
+    let args: Vec<String> = url.query_pairs().filter(|(k, _)| k == "a").map(|(_, v)| v.to_string()).collect();
+    let allowed = ["--quick", "--open", "--target-size"];
+    match args.first() {
+        Some(first) if allowed.contains(&first.as_str()) && args.iter().any(|a| a == "--") => Some(args),
+        _ => None,
+    }
 }
 
 fn main() {

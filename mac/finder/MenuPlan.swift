@@ -1,0 +1,103 @@
+// What the right-click menu shows for a selection. Kept apart from Finder so
+// it can be tested on its own (see MenuPlanTests.swift).
+import Foundation
+
+struct Target: Decodable, Equatable {
+    let id: String
+    let label: String
+}
+
+struct ExtInfo: Decodable {
+    let kind: String
+    let targets: [Target]
+    let compress: Bool
+}
+
+/// `menu.json`, written at build time by `rcc-cli --menu-catalog`, so the Mac
+/// menu offers exactly what the converter can do.
+struct Catalog: Decodable {
+    let exts: [String: ExtInfo]
+    let kinds: [String: [Target]]
+
+    static func load(from url: URL) -> Catalog? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Catalog.self, from: data)
+    }
+}
+
+/// One entry of the menu. `args` is what the app is started with, before the
+/// file paths.
+indirect enum Entry: Equatable {
+    case item(title: String, args: [String])
+    case submenu(title: String, icon: String, entries: [Entry])
+    case separator
+}
+
+enum MenuPlan {
+    static func build(paths: [String], isDirectory: (String) -> Bool, catalog: Catalog) -> [Entry] {
+        guard !paths.isEmpty else { return [] }
+
+        // Folders: one entry that opens the app with them.
+        if paths.contains(where: isDirectory) {
+            return [.item(title: "RightClick Convert\u{2026}", args: ["--open"])]
+        }
+
+        let exts = paths.map { (URL(fileURLWithPath: $0).pathExtension).lowercased() }
+        let infos = exts.map { catalog.exts[$0] }
+        let known = infos.compactMap { $0 }
+        guard !known.isEmpty else { return [] }
+
+        var entries: [Entry] = []
+        let kinds = Set(known.map(\.kind))
+        let sameKind = kinds.count == 1 && known.count == infos.count
+
+        if sameKind, let kind = kinds.first {
+            let uniqueExts = Set(exts)
+            let targets = uniqueExts.count == 1 ? known[0].targets : (catalog.kinds[kind] ?? [])
+            var convert: [Entry] = targets.map { .item(title: $0.label, args: ["--quick", $0.id]) }
+            if paths.count > 1, let combine = combineLabel(kind) {
+                convert.append(.separator)
+                convert.append(.item(title: combine, args: ["--quick", "combine"]))
+            }
+            convert.append(.separator)
+            convert.append(.item(title: "More options\u{2026}", args: ["--open"]))
+            entries.append(.submenu(title: "Convert", icon: "convert", entries: convert))
+        } else {
+            // A mix of kinds: the app sorts it out.
+            entries.append(.item(title: "Convert with RightClick Convert\u{2026}", args: ["--open"]))
+        }
+
+        if known.contains(where: \.compress) {
+            entries.append(.submenu(title: "Compress", icon: "compress", entries: [
+                .item(title: "Light", args: ["--quick", "compress-light"]),
+                .item(title: "Balanced", args: ["--quick", "compress"]),
+                .item(title: "Max", args: ["--quick", "compress-max"]),
+                .separator,
+                .item(title: "To a specific size\u{2026}", args: ["--open", "--target-size"]),
+            ]))
+        }
+        return entries
+    }
+
+    static func combineLabel(_ kind: String) -> String? {
+        switch kind {
+        case "image": return "Combine into one PDF"
+        case "pdf": return "Merge into one PDF"
+        case "audio": return "Join into one track"
+        default: return nil
+        }
+    }
+
+    /// The link that hands a click over to the app:
+    /// `rightclickconvert://run?a=--quick&a=jpg&a=--&a=/path/one`.
+    /// Every value is fully percent-encoded so that "+", "&" and "=" in file
+    /// names survive.
+    static func link(args: [String], paths: [String]) -> URL? {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~/")
+        let query = (args + ["--"] + paths)
+            .map { "a=" + ($0.addingPercentEncoding(withAllowedCharacters: allowed) ?? "") }
+            .joined(separator: "&")
+        return URL(string: "rightclickconvert://run?" + query)
+    }
+}

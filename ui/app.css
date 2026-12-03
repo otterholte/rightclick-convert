@@ -318,3 +318,6 @@ dialog.welcome { width: min(540px, calc(100vw - 40px)); }
 .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .choice[aria-checked="true"] .cap { color: var(--accent-soft-ink); }
 .w-foot { padding: 16px 28px 26px; }
+/* Mac: the red/yellow/green buttons sit at the top left of the header. */
+.mac .win-btn, .mac .win-only { display: none; }
+.mac .titlebar { padding-left: 84px; }

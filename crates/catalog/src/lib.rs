@@ -31,6 +31,10 @@ pub const DOCUMENT_EXTS: &[&str] = &["docx", "doc", "rtf", "odt"];
 pub const SPREADSHEET_EXTS: &[&str] = &["xlsx", "xls", "csv"];
 pub const PRESENTATION_EXTS: &[&str] = &["pptx", "ppt"];
 
+/// Word, Excel and PowerPoint files are converted by Microsoft Office's
+/// Windows automation, so other systems leave them out.
+pub const OFFICE: bool = cfg!(windows);
+
 pub fn all_exts() -> Vec<(&'static str, Kind)> {
     let mut v = Vec::new();
     for (list, kind) in [
@@ -42,6 +46,9 @@ pub fn all_exts() -> Vec<(&'static str, Kind)> {
         (SPREADSHEET_EXTS, Kind::Spreadsheet),
         (PRESENTATION_EXTS, Kind::Presentation),
     ] {
+        if !OFFICE && matches!(kind, Kind::Document | Kind::Spreadsheet | Kind::Presentation) {
+            continue;
+        }
         for e in list {
             v.push((*e, kind));
         }
@@ -167,6 +174,9 @@ pub fn targets_for_ext(ext: &str) -> Vec<Target> {
     if ext == "gif" {
         list.extend(GIF_EXTRA_TARGETS.iter().cloned());
     }
+    if !OFFICE {
+        list.retain(|t| t.id != "docx");
+    }
     // jfif -> jpg is a real, wanted conversion even though they are the same codec.
     let keep_same = matches!(ext.as_str(), "jfif" | "jpe" | "m4v" | "heif");
     list.retain(|t| keep_same || t.id != same);
@@ -175,6 +185,14 @@ pub fn targets_for_ext(ext: &str) -> Vec<Target> {
 
 /// Targets every file in a mixed selection of one kind can become.
 pub fn targets_for_kind(kind: Kind) -> Vec<Target> {
+    let mut list = kind_targets(kind);
+    if !OFFICE {
+        list.retain(|t| t.id != "docx");
+    }
+    list
+}
+
+fn kind_targets(kind: Kind) -> Vec<Target> {
     match kind {
         Kind::Image => IMAGE_TARGETS.to_vec(),
         Kind::Video => VIDEO_TARGETS.to_vec(),

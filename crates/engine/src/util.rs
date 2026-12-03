@@ -3,7 +3,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-/// Folder holding ffmpeg.exe and pdfium.dll: next to the exe when installed,
+#[cfg(windows)]
+pub const FFMPEG: &str = "ffmpeg.exe";
+#[cfg(not(windows))]
+pub const FFMPEG: &str = "ffmpeg";
+#[cfg(windows)]
+pub const PDFIUM: &str = "pdfium.dll";
+#[cfg(target_os = "macos")]
+pub const PDFIUM: &str = "libpdfium.dylib";
+#[cfg(all(not(windows), not(target_os = "macos")))]
+pub const PDFIUM: &str = "libpdfium.so";
+
+/// Folder holding FFmpeg and PDFium: next to the program when installed,
 /// the repo's `vendor` folder during development.
 pub fn tools_dir() -> &'static PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -13,12 +24,12 @@ pub fn tools_dir() -> &'static PathBuf {
         }
         let exe = std::env::current_exe().unwrap_or_default();
         let mut dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-        if dir.join("ffmpeg.exe").exists() || dir.join("pdfium.dll").exists() {
+        if dir.join(FFMPEG).exists() || dir.join(PDFIUM).exists() {
             return dir;
         }
         for _ in 0..5 {
             let v = dir.join("vendor");
-            if v.join("ffmpeg.exe").exists() {
+            if v.join(FFMPEG).exists() {
                 return v;
             }
             if !dir.pop() {
@@ -30,7 +41,7 @@ pub fn tools_dir() -> &'static PathBuf {
 }
 
 pub fn ffmpeg_path() -> Result<PathBuf> {
-    let p = tools_dir().join("ffmpeg.exe");
+    let p = tools_dir().join(FFMPEG);
     if p.exists() {
         Ok(p)
     } else {
@@ -39,7 +50,7 @@ pub fn ffmpeg_path() -> Result<PathBuf> {
 }
 
 pub fn pdfium_path() -> Result<PathBuf> {
-    let p = tools_dir().join("pdfium.dll");
+    let p = tools_dir().join(PDFIUM);
     if p.exists() {
         Ok(p)
     } else {
@@ -223,19 +234,19 @@ pub fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
 /// failed conversion never leaves a half-written result behind.
 pub fn write_atomic(dest: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
-    use std::os::windows::fs::OpenOptionsExt;
-    const HIDDEN: u32 = 0x2;
     let tmp = temp_sibling(dest);
     let _ = std::fs::remove_file(&tmp);
     let fail = |e: std::io::Error| anyhow!("Could not write {}: {e}", dest.display());
     // Hidden while it is being written, so the folder you are looking at does
     // not flicker with half-finished files.
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .attributes(HIDDEN)
-        .open(&tmp)
-        .map_err(fail)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.attributes(0x2); // FILE_ATTRIBUTE_HIDDEN
+    }
+    let mut file = options.open(&tmp).map_err(fail)?;
     if let Err(e) = file.write_all(bytes) {
         drop(file);
         let _ = std::fs::remove_file(&tmp);
@@ -246,8 +257,11 @@ pub fn write_atomic(dest: &Path, bytes: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tmp);
         return Err(fail(e));
     }
-    let wide: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dest.as_os_str()).chain(Some(0)).collect();
-    unsafe { windows_sys::Win32::Storage::FileSystem::SetFileAttributesW(wide.as_ptr(), 0x80) }; // FILE_ATTRIBUTE_NORMAL
+    #[cfg(windows)]
+    {
+        let wide: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dest.as_os_str()).chain(Some(0)).collect();
+        unsafe { windows_sys::Win32::Storage::FileSystem::SetFileAttributesW(wide.as_ptr(), 0x80) }; // FILE_ATTRIBUTE_NORMAL
+    }
     Ok(())
 }
 

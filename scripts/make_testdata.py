@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "testdata" / "in"
-FF = str(ROOT / "vendor" / "ffmpeg.exe")
+FF = str(ROOT / "vendor" / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"))
 IN.mkdir(parents=True, exist_ok=True)
 
 
@@ -113,6 +113,10 @@ def main():
     bulk.mkdir(exist_ok=True)
     for i in range(24):
         photo(3000, 2000, 100 + i).save(bulk / f"IMG_{i:04d}.jfif", format="JPEG", quality=90)
+    # A real iPhone-style HEIC, made by macOS itself.
+    if sys.platform == "darwin":
+        subprocess.run(["sips", "-s", "format", "heic", str(IN / "photo.jpg"), "--out", str(IN / "phone.heic")],
+                       check=True, capture_output=True)
     print("media ok")
 
 

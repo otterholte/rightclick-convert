@@ -523,8 +523,9 @@ async function loadSettings() {
   $("set-naming").value = settings.naming || "paren";
   $("set-desktop").checked = !!settings.desktopShortcut;
   $("tip-action").hidden = settings.menu;
-  if (!settings.menu) $("tip-text").innerHTML = "<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in File Explorer.";
-  else $("tip-text").innerHTML = "<b>Faster:</b> right-click files in File Explorer and choose <b>Convert</b> or <b>Compress</b>.";
+  const fm = MAC ? "Finder" : "File Explorer";
+  if (!settings.menu) $("tip-text").innerHTML = `<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in ${fm}.`;
+  else $("tip-text").innerHTML = `<b>Faster:</b> right-click files in ${fm} and choose <b>Convert</b> or <b>Compress</b>.`;
 }
 $("btn-settings").onclick = () => $("settings").showModal();
 $("settings-close").onclick = () => $("settings").close();
@@ -574,6 +575,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && state.phase === "idle" && state.files.length && !$("btn-go").disabled && !$("settings").open && e.target.tagName !== "BUTTON" && e.target.tagName !== "SELECT") start();
 });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// On a Mac: the system's own window buttons, Mac wording, no Windows-only settings.
+const MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+if (MAC) {
+  document.documentElement.classList.add("mac");
+  for (const el of document.querySelectorAll("[data-mac]")) el.innerHTML = el.dataset.mac;
+  $("tip-text").innerHTML = "<b>Faster:</b> right-click files in Finder and choose <b>Convert</b> or <b>Compress</b>.";
+}
 
 (async function init() {
   state.compress = localStorage.getItem("rcc.compress") || "off";

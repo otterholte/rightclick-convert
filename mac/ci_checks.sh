@@ -1,0 +1,80 @@
+#!/bin/bash
+# After mac/build.sh, on a Mac with a logged-in desktop (GitHub's Mac runners
+# have one): installs the app, turns the Finder extension on, and drives a
+# real right-click hand-over through the rightclickconvert:// link exactly as
+# the Finder menu sends it. Screenshots go to dist/mac/shots.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="$ROOT/dist/mac/RightClick Convert.app"
+APP="/Applications/RightClick Convert.app"
+APPEX="$APP/Contents/PlugIns/RightClickConvertFinder.appex"
+SHOTS="$ROOT/dist/mac/shots" && mkdir -p "$SHOTS"
+fails=0
+pass() { echo "  PASS  $1"; }
+fail() { echo "  FAIL  $1"; fails=$((fails + 1)); }
+shot() { screencapture -x "$SHOTS/$1.png" 2>/dev/null || true; }
+wait_for() { # seconds, then a test command
+  local n=$1; shift
+  for _ in $(seq 1 "$n"); do "$@" && return 0; sleep 1; done
+  return 1
+}
+
+echo "== Install"
+rm -rf "$APP" && cp -R "$SRC" "$APP"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+codesign --verify --deep --strict "$APP" && pass "signature is valid" || fail "signature"
+
+echo "== Finder extension"
+pluginkit -a "$APPEX"
+pluginkit -e use -i app.rightclickconvert.finder
+if wait_for 15 sh -c 'pluginkit -m -i app.rightclickconvert.finder | grep -q "^+"'; then
+  pass "macOS lists the Finder extension as turned on: $(pluginkit -m -v -i app.rightclickconvert.finder | head -1 | xargs)"
+else
+  fail "Finder extension is not turned on: $(pluginkit -m -v -i app.rightclickconvert.finder)"
+fi
+open "$HOME"
+if wait_for 30 pgrep -x RightClickConvertFinder > /dev/null; then
+  pass "Finder started the extension (it passed macOS's sandbox and signature checks)"
+else
+  fail "Finder did not start the extension"
+  log show --last 2m --predicate 'process == "pkd" OR process == "Finder"' --style compact 2>/dev/null | grep -i -m 20 rightclick || true
+fi
+shot finder
+
+echo "== Right-click hand-over (the link the Finder menu opens)"
+E2E="$(mktemp -d /tmp/rcc-e2e.XXXX)"
+cp "$ROOT/testdata/in/photo.jpg" "$E2E/Beach Trip & Co.jpg"
+cp "$ROOT/testdata/in/phone.heic" "$E2E/IMG_0001.heic"
+cp "$ROOT/testdata/in/clip.mp4" "$E2E/clip.mp4"
+link() { # args... -- paths...
+  python3 -c 'import sys, urllib.parse as u; print("rightclickconvert://run?" + "&".join("a=" + u.quote(a, safe="-._~/") for a in sys.argv[1:]))' "$@"
+}
+
+open "$(link --quick png -- "$E2E/Beach Trip & Co.jpg")"
+sleep 2; shot toast-convert
+wait_for 60 test -f "$E2E/Beach Trip & Co (PNG).png" && pass "JPG -> PNG from the menu link (odd file name kept)" || fail "JPG -> PNG: $(ls "$E2E")"
+
+open "$(link --quick jpg -- "$E2E/IMG_0001.heic")"
+wait_for 60 test -f "$E2E/IMG_0001 (JPG).jpg" && pass "HEIC -> JPG from the menu link" || fail "HEIC -> JPG: $(ls "$E2E")"
+
+before=$(ls "$E2E" | wc -l)
+open "$(link --quick compress -- "$E2E/clip.mp4")"
+wait_for 120 sh -c "[ \$(ls '$E2E' | wc -l) -gt $before ]" && pass "Compress video from the menu link: $(ls "$E2E" | grep -v '^clip.mp4$' | grep -i mp4)" || fail "Compress video: $(ls "$E2E")"
+
+open "$(link --quick jpg -- "$E2E/Beach Trip & Co (PNG).png")"
+wait_for 60 test -f "$E2E/Beach Trip & Co (JPG).jpg" && pass "converting a converted file swaps the tag: Beach Trip & Co (JPG).jpg" || fail "tag swap: $(ls "$E2E")"
+sleep 3
+pgrep -fl "rightclick-convert" | grep -v -- "--quick" && fail "a hand-over copy of the app was left running" || pass "no leftover app copies"
+
+echo "== App window"
+pkill -x rightclick-convert 2>/dev/null
+open "$APP"
+sleep 8
+shot app-window
+osascript -e 'tell application "System Events" to get name of every window of (first process whose name is "rightclick-convert")' 2>/dev/null \
+  && pass "the app window opened" || echo "  (could not list windows; see the screenshot)"
+pkill -x rightclick-convert 2>/dev/null
+
+echo
+echo "$fails check(s) failed"
+exit $fails
