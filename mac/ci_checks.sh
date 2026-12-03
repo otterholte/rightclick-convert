@@ -68,8 +68,10 @@ wait_for 120 sh -c "[ \$(ls '$E2E' | wc -l) -gt $before ]" && pass "Compress vid
 
 open "$(link --quick jpg -- "$E2E/Beach Trip & Co (PNG).png")"
 wait_for 60 test -f "$E2E/Beach Trip & Co (JPG).jpg" && pass "converting a converted file swaps the tag: Beach Trip & Co (JPG).jpg" || fail "tag swap: $(ls "$E2E")"
-sleep 3
-pgrep -fl "rightclick-convert" | grep -v -- "--quick" && fail "a hand-over copy of the app was left running" || pass "no leftover app copies"
+sleep 3; shot toast-last
+# Each popup closes itself 5 seconds after its job; nothing should be left.
+sleep 10
+if pgrep -fl "rightclick-convert"; then fail "copies of the app were left running"; else pass "every popup closed itself; no copies left running"; fi
 
 echo "== App window"
 pkill -x rightclick-convert 2>/dev/null

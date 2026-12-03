@@ -24,7 +24,7 @@ use rcc_engine::run::{run, Event, Summary};
 use rcc_engine::{Level, Naming, Options};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -116,14 +116,30 @@ fn sweep_old_lists() {
 
 /// Start another copy of RightClick Convert with a (possibly long) list of files.
 fn spawn_self(flags: &[&str], files: &[PathBuf]) {
-    let list = std::env::temp_dir().join(format!("rcc-list-{}-{}.txt", std::process::id(), files.len()));
+    static SEQ: AtomicUsize = AtomicUsize::new(0);
+    let n = SEQ.fetch_add(1, Ordering::SeqCst);
+    let list = std::env::temp_dir().join(format!("rcc-list-{}-{}-{n}.txt", std::process::id(), files.len()));
     let text: String = files.iter().map(|p| format!("{}\n", p.to_string_lossy())).collect();
     if std::fs::write(&list, text).is_err() {
         return;
     }
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).args(flags).arg("--list").arg(&list).spawn();
+    let Ok(exe) = std::env::current_exe() else { return };
+    // On a Mac, a copy started straight from the program file while this one
+    // is still starting up never becomes a proper app (no window). Starting
+    // it through macOS's own launcher as a new instance does.
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = exe.ancestors().nth(3).filter(|b| b.extension().is_some_and(|e| e == "app")) {
+        let _ = std::process::Command::new("/usr/bin/open")
+            .arg("-n")
+            .arg(bundle)
+            .arg("--args")
+            .args(flags)
+            .arg("--list")
+            .arg(&list)
+            .spawn();
+        return;
     }
+    let _ = std::process::Command::new(exe).args(flags).arg("--list").arg(&list).spawn();
 }
 
 // -------------------------------------------------------------- main window
