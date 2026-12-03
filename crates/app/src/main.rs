@@ -533,11 +533,29 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
             return;
         }
     };
-    app.run(|_, event| {
-        if let tauri::RunEvent::Exit = event {
-            rcc_engine::office::finish_cleanup();
+    app.run(|_, event| match event {
+        tauri::RunEvent::Exit => rcc_engine::office::finish_cleanup(),
+        // While this popup is up, macOS sends the next Finder menu click here
+        // (it counts as the running app). Pass each one on to a fresh copy.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Opened { urls } => {
+            for url in urls {
+                if let Some((flags, files)) = finder_args(&url).map(split_args) {
+                    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+                    spawn_self(&flags, &files);
+                }
+            }
         }
+        _ => {}
     });
+}
+
+/// `["--quick", "jpg", "--", "/a", "/b"]` -> (`["--quick", "jpg"]`, `["/a", "/b"]`).
+#[cfg(target_os = "macos")]
+fn split_args(args: Vec<String>) -> (Vec<String>, Vec<PathBuf>) {
+    let cut = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let files = args[cut..].iter().skip(1).map(PathBuf::from).collect();
+    (args[..cut].to_vec(), files)
 }
 
 fn run_app(files: Vec<PathBuf>, target_size: bool) {
@@ -612,14 +630,9 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
             let launched_by_link = started.elapsed() < std::time::Duration::from_millis(2500);
             let mut handled = false;
             for url in urls {
-                let Some(args) = finder_args(&url) else { continue };
+                let Some((flags, files)) = finder_args(&url).map(split_args) else { continue };
                 handled = true;
-                let (flags, files): (Vec<&String>, Vec<PathBuf>) = {
-                    let flags = args.iter().take_while(|a| a.as_str() != "--").collect();
-                    let files = args.iter().skip_while(|a| a.as_str() != "--").skip(1).map(PathBuf::from).collect();
-                    (flags, files)
-                };
-                let flags: Vec<&str> = flags.iter().map(|s| s.as_str()).collect();
+                let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
                 if flags.first() == Some(&"--open") && !launched_by_link {
                     // The window is already open: give it the files.
                     if let Some(w) = app.get_webview_window("main") {
