@@ -56,6 +56,11 @@ wait_for 60 test -f "$E2E/Beach Trip & Co (PNG).png" && pass "JPG -> PNG from th
 
 open "$(link --quick jpg -- "$E2E/IMG_0001.heic")"
 wait_for 60 test -f "$E2E/IMG_0001 (JPG).jpg" && pass "HEIC -> JPG from the menu link" || fail "HEIC -> JPG: $(ls "$E2E")"
+sleep 1; shot toast-done
+echo "  app copies running:"; ps -axo pid,args | grep "[r]ightclick-convert" | sed 's/^/    /'
+echo "  their windows (name, position, size):"
+osascript -e 'tell application "System Events" to get {name, position, size} of every window of (every process whose unix id is not 0 and name is "rightclick-convert")' 2>&1 | sed 's/^/    /'
+echo "  in the Dock / app switcher:"; lsappinfo list 2>/dev/null | grep -A3 -i "rightclick" | grep -i "name\|type" | sed 's/^/    /'
 
 before=$(ls "$E2E" | wc -l)
 open "$(link --quick compress -- "$E2E/clip.mp4")"
