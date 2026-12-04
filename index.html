@@ -124,11 +124,72 @@ h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.0
 .dl ol b { color: var(--text); }
 @media (max-width: 860px) { .dls { grid-template-columns: 1fr; max-width: 640px; } }
 @media (max-width: 620px) { .dl { padding: 26px 18px; } .dl .btn { width: 100%; } }
-.noadmin { text-align: left; margin: 14px auto 0; max-width: 520px; font-size: 14.5px; color: var(--text-2); }
-.noadmin summary { cursor: pointer; font-weight: 600; color: var(--text); padding: 6px 0; }
-.noadmin pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--soft); overflow-x: auto; font-size: 12.5px; }
-.noadmin .it { font-size: 13.5px; color: var(--text-3, var(--text-2)); }
-.noadmin code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+.noadmin { text-align: left; margin: 18px auto 0; max-width: 520px; padding: 2px 18px; border-color: #f3c9b1; background: var(--a-soft); }
+.noadmin summary { font-size: 15px; padding: 13px 0; color: var(--text); }
+.noadmin[open] { background: var(--panel); }
+.noadmin .it { font-size: 13px; color: var(--text-3); margin: 4px 0 16px; }
+.car { padding: 4px 0 6px; }
+.car-top { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: var(--text-2); }
+.car-count b { color: var(--a); }
+.car-dots { display: flex; gap: 6px; }
+.car-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); transition: background .2s, width .2s; }
+.car-dots i.on { width: 20px; border-radius: 4px; background: var(--a); }
+.car-bar { height: 4px; border-radius: 2px; background: var(--soft); margin: 10px 0 14px; overflow: hidden; }
+.car-bar i { display: block; height: 100%; background: var(--a); transition: width .3s var(--ease); }
+.slide { display: none; }
+.slide.on { display: block; animation: slidein .3s var(--ease); }
+@keyframes slidein { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.slide h4 { margin: 14px 0 4px; font-size: 19px; letter-spacing: -0.015em; color: var(--text); }
+.slide p { margin: 0 0 12px; font-size: 15px; color: var(--text-2); }
+.slide p b { color: var(--text); }
+.slide .btn { width: 100%; }
+.car-nav { display: flex; gap: 10px; margin-top: 14px; }
+.car-nav .btn { flex: 1; }
+.car-nav .btn:disabled { opacity: .35; cursor: default; transform: none; }
+kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line-2); border-bottom-width: 2px; background: #fff; font: 600 12.5px Inter, system-ui, sans-serif; color: var(--text); white-space: nowrap; }
+.cmd { display: flex; align-items: stretch; border-radius: 12px; border: 1px solid var(--line-2); background: #1f1814; overflow: hidden; }
+.cmd code { flex: 1; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f6e9df; word-break: break-all; }
+.cmd .copy { flex: none; border: 0; background: var(--a); color: #fff; font: 700 14px Inter, system-ui, sans-serif; padding: 0 18px; cursor: pointer; }
+.cmd .copy.done { background: var(--ok); }
+/* the pictures */
+.pic { position: relative; min-height: 196px; border-radius: 16px; background: linear-gradient(160deg, #fff6ef, #fde3d1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; padding: 14px; }
+.mw { width: min(320px, 100%); border-radius: 12px; background: #fff; border: 1px solid var(--line); box-shadow: 0 18px 40px -20px rgba(120,50,15,.45); overflow: hidden; }
+.mw-bar, .term-bar { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: #f4efeb; font-size: 12px; color: #3a2a22; }
+.mw-bar s, .term-bar s { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; text-decoration: none; }
+.mw-bar s + s, .term-bar s + s { background: #febc2e; } .mw-bar s + s + s, .term-bar s + s + s { background: #28c840; margin-right: 6px; }
+.frow { display: flex; align-items: center; gap: 10px; margin: 12px; padding: 10px; border-radius: 9px; background: #e3efff; border: 1.5px solid #a9cdfa; font-size: 12.5px; color: #1d1410; font-weight: 600; word-break: break-all; }
+.frow em { margin-left: auto; font-style: normal; font-weight: 400; color: #7a6d66; font-size: 11px; white-space: nowrap; }
+.ficon { flex: none; width: 34px; height: 40px; border-radius: 5px; background: var(--a); color: #fff; font-size: 9px; font-weight: 800; display: grid; place-items: end center; padding-bottom: 5px; }
+.search { width: min(320px, 100%); height: 42px; border-radius: 21px; background: #fff; border: 2px solid var(--a); display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 15px; color: #1d1410; box-shadow: 0 10px 30px -14px rgba(120,50,15,.5); }
+.search.spot { border-radius: 12px; border-color: #d5ccc5; }
+.mag { width: 13px; height: 13px; border: 2px solid #7a6d66; border-radius: 50%; position: relative; flex: none; }
+.mag::after { content: ""; position: absolute; width: 2px; height: 6px; background: #7a6d66; right: -4px; bottom: -6px; transform: rotate(-45deg); }
+.caret { width: 1.5px; height: 18px; background: #1d1410; margin-left: -8px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.res { width: min(320px, 100%); display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 13px; color: #1d1410; flex-wrap: wrap; }
+.res small { display: block; color: #7a6d66; font-size: 11px; }
+.ps { width: 32px; height: 32px; border-radius: 7px; background: #012456; color: #fff; font: 700 12px ui-monospace, Consolas, monospace; display: grid; place-items: center; flex: none; }
+.ps.mac { background: #2b2b2b; }
+.acts { margin-left: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.acts .go { padding: 3px 10px; border-radius: 6px; border: 2px solid var(--a); color: var(--a); font-weight: 700; text-align: center; }
+.acts .no { color: #a69a92; text-decoration: line-through; padding: 0 2px; }
+.term { width: min(330px, 100%); border-radius: 10px; overflow: hidden; box-shadow: 0 18px 40px -18px rgba(0,0,0,.5); }
+.ps-term .term-bar { background: #eaeaea; }
+.term-body { padding: 12px; min-height: 74px; font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: #012456; word-break: break-all; }
+.mac-term .term-body { background: #1e1e1e; }
+.typed { color: #ffe9a8; }
+.cur { display: inline-block; width: 7px; height: 13px; background: #fff; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+.hint { font-size: 12.5px; font-weight: 600; color: #6b4a3a; background: #fff; border-radius: 999px; padding: 4px 12px; box-shadow: 0 4px 14px -6px rgba(120,50,15,.4); }
+.hint kbd { font-size: 11px; }
+.dmg-body { display: flex; justify-content: center; gap: 36px; padding: 12px 10px 10px; }
+.dmg-body div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.dmg-body img { width: 50px; height: 50px; }
+.dmg-body small { font-size: 11px; color: #3a2a22; }
+.folder { width: 54px; height: 44px; border-radius: 6px; background: linear-gradient(#7cc2f7, #3d9be9); position: relative; margin-top: 4px; }
+.folder::before { content: ""; position: absolute; left: 0; top: -6px; width: 22px; height: 10px; border-radius: 4px 4px 0 0; background: #7cc2f7; }
+.pic.menus { flex-direction: row; align-items: flex-start; gap: 0; }
+.pic .cm.mini { width: 150px; font-family: "Segoe UI", system-ui, sans-serif; flex: none; }
+.pic .cm.mini.second { width: 118px; margin: 66px 0 0 -12px; }
 
 .faq { max-width: 720px; margin: 34px auto 0; display: grid; gap: 10px; }
 details { border: 1px solid var(--line); background: var(--panel); border-radius: 16px; padding: 4px 22px; }
@@ -219,11 +280,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
       </ol>
       <details class="noadmin">
         <summary>Need an admin password on your work computer? Install it just for you</summary>
-        <p>The installer puts the app in your own user folder, so it never needs an admin password. If Windows still won't open it, open <b>PowerShell</b> from the Start menu (the normal one, not "Run as administrator") and paste these one at a time:</p>
-        <pre><code>Unblock-File "$env:USERPROFILE\Downloads\RightClick-Convert-Setup.exe"</code></pre>
-        <pre><code>&amp; "$env:USERPROFILE\Downloads\RightClick-Convert-Setup.exe"</code></pre>
-        <p>The first line clears the "downloaded from the internet" flag on this one file, so it opens without the security prompt. The second runs the installer. Saved it somewhere other than Downloads? Change the path in both lines.</p>
-        <p>Without admin rights, <b>Convert</b> and <b>Compress</b> show up under <b>Show more options</b> when you right-click.</p>
+        <div class="car"><div class="car-top"><span class="car-count">Step <b>1</b> of 4</span><span class="car-dots"></span></div><div class="car-bar"><i></i></div><div class="slide"><div class="pic"><div class="mw"><div class="mw-bar">Downloads</div><div class="frow"><span class="ficon">EXE</span>RightClick-Convert-Setup.exe<em>just now</em></div></div></div><h4>Download the installer</h4><p>It goes into your <b>Downloads</b> folder. You don't need to open it.</p><a class="btn sm primary dl-win-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a></div><div class="slide"><div class="pic"><div class="search"><span class="mag"></span>powershell<i class="caret"></i></div><div class="res"><span class="ps">&gt;_</span><div><b>Windows PowerShell</b><small>App</small></div><div class="acts"><span class="go">Open</span><span class="no">Run as administrator</span></div></div></div><h4>Open PowerShell</h4><p>Click <b>Start</b>, type <b>PowerShell</b> and click <b>Open</b>. Don't pick "Run as administrator".</p></div><div class="slide"><div class="pic"><div class="term ps-term"><div class="term-bar">Windows PowerShell</div><div class="term-body">PS C:\Users\you&gt; <span class="typed">$f = Get-ChildItem "$HOME\Downloads\RightClick…</span><i class="cur"></i></div></div><div class="hint">Right-click to paste, then press <kbd>Enter</kbd></div></div><h4>Paste this and press Enter</h4><p>Click <b>Copy</b>. In the blue window, right-click to paste it, then press <kbd>Enter</kbd>.</p><div class="cmd"><code>$f = Get-ChildItem "$HOME\Downloads\RightClick-Convert-Setup*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1; if ($f) { Unblock-File $f.FullName; &amp; $f.FullName } else { "Download the installer first" }</code><button type="button" class="copy">Copy</button></div></div><div class="slide"><div class="pic menus"><div class="cm mini"><div class="r dim">Open</div><div class="r dim">Copy</div><div class="s"></div><div class="r hot">Show more options</div></div><div class="cm mini second"><div class="r hot"><img src="media/logo.svg" alt="">Convert<u>›</u></div><div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div></div></div><h4>That's it</h4><p>The installer finishes by itself. Right-click any file, choose <b>Show more options</b>, then <b>Convert</b> or <b>Compress</b>.</p></div><div class="car-nav"><button type="button" class="btn sm car-prev">Back</button><button type="button" class="btn sm primary car-next">Next step</button></div></div>
         <p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p>
       </details>
     </div>
@@ -239,11 +296,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
       </ol>
       <details class="noadmin">
         <summary>Need an admin password on your work computer? Install it just for you</summary>
-        <p>This puts the app in your own Applications folder, so no admin password is needed. Open the .dmg, then paste these into <b>Terminal</b> one at a time:</p>
-        <pre><code>mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/RightClick Convert/RightClick Convert.app" ~/Applications/</code></pre>
-        <pre><code>xattr -dr com.apple.quarantine ~/Applications/"RightClick Convert.app"</code></pre>
-        <pre><code>open ~/Applications/"RightClick Convert.app"</code></pre>
-        <p>The second line clears the "downloaded from the internet" flag on this one app, so it opens without the security prompt.</p>
+        <div class="car"><div class="car-top"><span class="car-count">Step <b>1</b> of 5</span><span class="car-dots"></span></div><div class="car-bar"><i></i></div><div class="slide"><div class="pic"><div class="mw"><div class="mw-bar"><s></s><s></s><s></s>Downloads</div><div class="frow"><span class="ficon">DMG</span>RightClick-Convert-mac.dmg<em>just now</em></div></div></div><h4>Download the Mac file</h4><p>It goes into your <b>Downloads</b> folder.</p><a class="btn sm primary dl-mac-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Mac</span></a></div><div class="slide"><div class="pic"><div class="mw dmg"><div class="mw-bar"><s></s><s></s><s></s>RightClick Convert</div><div class="dmg-body"><div><img src="media/logo.svg" alt=""><small>RightClick Convert</small></div><div><span class="folder"></span><small>Applications</small></div></div></div><div class="hint">Leave this window open</div></div><h4>Open it</h4><p>Double-click <b>RightClick-Convert-mac.dmg</b> in Downloads. A small window opens. Leave it open, you don't need to drag anything.</p></div><div class="slide"><div class="pic"><div class="search spot"><span class="mag"></span>Terminal<i class="caret"></i></div><div class="res"><span class="ps mac">&gt;_</span><div><b>Terminal</b><small>Application</small></div></div><div class="hint"><kbd>⌘ Command</kbd> + <kbd>Space</kbd></div></div><h4>Open Terminal</h4><p>Press <kbd>⌘ Command</kbd> + <kbd>Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p></div><div class="slide"><div class="pic"><div class="term mac-term"><div class="term-bar"><s></s><s></s><s></s>Terminal</div><div class="term-body">you@Mac ~ % <span class="typed">mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/Right…</span><i class="cur"></i></div></div><div class="hint"><kbd>⌘ Command</kbd> + <kbd>V</kbd>, then <kbd>Return</kbd></div></div><h4>Paste this and press Return</h4><p>Click <b>Copy</b>. In Terminal, press <kbd>⌘ Command</kbd> + <kbd>V</kbd>, then <kbd>Return</kbd>.</p><div class="cmd"><code>mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/RightClick Convert/RightClick Convert.app" ~/Applications/ &amp;&amp; xattr -dr com.apple.quarantine ~/Applications/"RightClick Convert.app" &amp;&amp; open ~/Applications/"RightClick Convert.app"</code><button type="button" class="copy">Copy</button></div></div><div class="slide"><div class="pic menus"><div class="cm mini"><div class="r dim">Open</div><div class="r dim">Get Info</div><div class="s"></div><div class="r hot"><img src="media/logo.svg" alt="">Convert<u>›</u></div><div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div></div></div><h4>That's it</h4><p>RightClick Convert opens. Right-click any file in Finder and choose <b>Convert</b> or <b>Compress</b>. Not there? Turn it on in <b>System Settings</b> → <b>General</b> → <b>Login Items &amp; Extensions</b>.</p></div><div class="car-nav"><button type="button" class="btn sm car-prev">Back</button><button type="button" class="btn sm primary car-next">Next step</button></div></div>
         <p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p>
       </details>
     </div>
@@ -278,6 +331,43 @@ const onWindows = /Windows/.test(navigator.userAgent);
 const onMac = /Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
 document.getElementById('dl-win-btn').href = DOWNLOAD;
 document.getElementById('dl-mac-btn').href = DOWNLOAD_MAC;
+document.querySelectorAll('.dl-win-link').forEach((a) => { a.href = DOWNLOAD; });
+document.querySelectorAll('.dl-mac-link').forEach((a) => { a.href = DOWNLOAD_MAC; });
+
+// ---- step-by-step install, one step at a time
+document.querySelectorAll('.car').forEach((car) => {
+  const slides = [...car.querySelectorAll('.slide')];
+  const dots = car.querySelector('.car-dots');
+  slides.forEach(() => dots.append(document.createElement('i')));
+  const prev = car.querySelector('.car-prev'), next = car.querySelector('.car-next');
+  let at = 0;
+  const show = (i) => {
+    at = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('on', k === at));
+    [...dots.children].forEach((d, k) => d.classList.toggle('on', k === at));
+    car.querySelector('.car-count b').textContent = at + 1;
+    car.querySelector('.car-bar i').style.width = ((at + 1) / slides.length * 100) + '%';
+    prev.disabled = at === 0;
+    next.textContent = at === slides.length - 1 ? 'Start over' : 'Next step';
+  };
+  prev.onclick = () => show(at - 1);
+  next.onclick = () => show(at === slides.length - 1 ? 0 : at + 1);
+  let x0 = null;
+  car.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  car.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1));
+  });
+  car.querySelectorAll('.copy').forEach((b) => b.onclick = async () => {
+    const text = b.previousElementSibling.textContent;
+    try { await navigator.clipboard.writeText(text); }
+    catch { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); }
+    b.textContent = 'Copied!'; b.classList.add('done');
+    setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1800);
+  });
+  show(0);
+});
 const heroDl = document.getElementById('heroDl');
 if (onWindows) {
   heroDl.href = DOWNLOAD;
