@@ -79,24 +79,26 @@ fn main() {
     std::process::exit(if summary.failed > 0 { 1 } else { 0 });
 }
 
-/// The Store package is one package, so it registers one right-click entry
-/// ("RightClick Convert") whose list also holds the Compress choices; see
-/// `store()` in the shell extension. The identity comes from Partner Center.
+/// The Store package is one package, and Windows 11 groups all of one
+/// package's entries under its name: "RightClick Convert › Convert ›" and
+/// "RightClick Convert › Compress ›". The identity comes from Partner Center.
 fn store_manifest() -> String {
-    use rcc_engine::catalog::{all_exts, guid_string, shell_clsid, KINDS};
+    use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, COMPRESS_KINDS, KINDS};
+    let class = |clsid| format!("              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n", guid_string(clsid));
     let mut classes = String::new();
     for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
-        classes.push_str(&format!(
-            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
-            guid_string(shell_clsid(kind))
-        ));
+        classes.push_str(&class(shell_clsid(kind)));
+    }
+    for kind in COMPRESS_KINDS {
+        classes.push_str(&class(shell_compress_clsid(kind)));
     }
     let mut types = String::new();
     for (ext, kind) in all_exts() {
-        types.push_str(&format!(
-            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
-            guid_string(shell_clsid(Some(kind)))
-        ));
+        let mut verbs = format!("<desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>", guid_string(shell_clsid(Some(kind))));
+        if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
+            verbs.push_str(&format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind))));
+        }
+        types.push_str(&format!("            <desktop4:ItemType Type=\".{ext}\">{verbs}</desktop4:ItemType>\n"));
     }
     types.push_str(&format!(
         "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
