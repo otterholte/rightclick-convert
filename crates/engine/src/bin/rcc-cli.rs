@@ -45,6 +45,11 @@ fn main() {
                 println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds }));
                 return;
             }
+            // The Microsoft Store package's AppxManifest.xml (scripts\make_store.ps1).
+            "--store-manifest" => {
+                println!("{}", store_manifest());
+                return;
+            }
             "--catalog" => {
                 let mut map = serde_json::Map::new();
                 for (ext, kind) in rcc_engine::catalog::all_exts() {
@@ -72,4 +77,78 @@ fn main() {
     });
     rcc_engine::office::finish_cleanup();
     std::process::exit(if summary.failed > 0 { 1 } else { 0 });
+}
+
+/// The Store package is one package, so it registers one right-click entry
+/// ("RightClick Convert") whose list also holds the Compress choices; see
+/// `store()` in the shell extension. The identity comes from Partner Center.
+fn store_manifest() -> String {
+    use rcc_engine::catalog::{all_exts, guid_string, shell_clsid, KINDS};
+    let mut classes = String::new();
+    for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
+        classes.push_str(&format!(
+            "              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n",
+            guid_string(shell_clsid(kind))
+        ));
+    }
+    let mut types = String::new();
+    for (ext, kind) in all_exts() {
+        types.push_str(&format!(
+            "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+            guid_string(shell_clsid(Some(kind)))
+        ));
+    }
+    types.push_str(&format!(
+        "            <desktop5:ItemType Type=\"Directory\"><desktop5:Verb Id=\"RCConvert\" Clsid=\"{}\"/></desktop5:ItemType>\n",
+        guid_string(shell_clsid(None))
+    ));
+    let version = format!("{}.0", env!("CARGO_PKG_VERSION"));
+    format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap rescap desktop4 desktop5 com">
+  <Identity Name="HoltDesignCo.RightClickConvert" Publisher="CN=BEC75BEB-85F7-44ED-92AF-A20E29B8966B" Version="{version}" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>RightClick Convert</DisplayName>
+    <PublisherDisplayName>Holt Design Co.</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us"/>
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+  <Applications>
+    <Application Id="RightClickConvert" Executable="rightclick-convert.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="RightClick Convert" Description="Convert and compress photos, video, audio and PDFs from the right-click menu."
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+      </uap:VisualElements>
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+{types}          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="RightClick Convert right-click menu">
+{classes}            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>
+"#
+    )
 }

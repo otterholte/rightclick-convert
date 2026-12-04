@@ -313,6 +313,15 @@ fn thumb(path: String) -> Option<String> {
     Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpg)))
 }
 
+#[cfg(windows)]
+fn store_copy() -> bool {
+    integration::store()
+}
+#[cfg(not(windows))]
+fn store_copy() -> bool {
+    false
+}
+
 #[tauri::command(async)]
 fn get_settings() -> serde_json::Value {
     let s = settings::load();
@@ -326,6 +335,7 @@ fn get_settings() -> serde_json::Value {
         "onboarded": s.onboarded,
         "desktopShortcut": setup::desktop_shortcut_exists(),
         "version": env!("CARGO_PKG_VERSION"),
+        "store": store_copy(),
     })
 }
 
@@ -714,7 +724,17 @@ fn main() {
                 run_app(all, target_size);
             }
         }
-        Mode::App { files } => run_app(files, false),
+        Mode::App { files } => {
+            // The Store copy: if the website copy's menu is still there, take
+            // it away so the menu never shows RightClick Convert twice.
+            #[cfg(windows)]
+            if integration::store() {
+                std::thread::spawn(|| {
+                    let _ = integration::install();
+                });
+            }
+            run_app(files, false)
+        }
         Mode::Setup { quiet } => {
             setup::install();
             if !quiet {

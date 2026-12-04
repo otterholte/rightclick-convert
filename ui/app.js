@@ -524,6 +524,13 @@ async function loadSettings() {
   $("set-desktop").checked = !!settings.desktopShortcut;
   $("tip-action").hidden = settings.menu;
   const fm = MAC ? "Finder" : "File Explorer";
+  // The Microsoft Store copy: Windows adds the menu itself, as one "RightClick Convert" entry.
+  if (settings.store) {
+    document.documentElement.classList.add("store");
+    $("w-intro").textContent = "One quick choice. You can change it any time in Settings.";
+    $("tip-text").innerHTML = `<b>Faster:</b> right-click files in ${fm} and choose <b>RightClick Convert</b>.`;
+    return;
+  }
   if (!settings.menu) $("tip-text").innerHTML = `<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in ${fm}.`;
   else $("tip-text").innerHTML = `<b>Faster:</b> right-click files in ${fm} and choose <b>Convert</b> or <b>Compress</b>.`;
 }

@@ -7,7 +7,7 @@
 
 #![allow(non_snake_case)]
 
-use rcc_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass};
+use rcc_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass, COMPRESS_KINDS};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicUsize, Ordering};
@@ -49,6 +49,17 @@ fn install_dir() -> PathBuf {
     let n = unsafe { GetModuleFileNameW(Some(HMODULE(MODULE.load(Ordering::SeqCst))), &mut buf) } as usize;
     let path = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
     path.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+/// The Microsoft Store copy is one package, and Windows 11 folds every entry
+/// of one package into a single submenu. So there it is one entry,
+/// "RightClick Convert", holding the formats and then the Compress choices.
+fn store() -> bool {
+    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STORE.get_or_init(|| {
+        let dir = install_dir();
+        dir.join("store.mode").exists() || dir.to_string_lossy().to_ascii_lowercase().contains(r"\windowsapps\")
+    })
 }
 
 fn dup(text: &str) -> windows::core::Result<PWSTR> {
@@ -129,6 +140,16 @@ fn compress_actions() -> Vec<Action> {
         Action::Squeeze("compress", "Balanced"),
         Action::Squeeze("compress-max", "Max"),
         Action::Separator,
+        Action::ToSize,
+    ]
+}
+
+/// Compress, inside the Store copy's single list: each entry says what it does.
+fn store_compress_actions() -> Vec<Action> {
+    vec![
+        Action::Squeeze("compress-light", "Compress: Light"),
+        Action::Squeeze("compress", "Compress: Balanced"),
+        Action::Squeeze("compress-max", "Compress: Max"),
         Action::ToSize,
     ]
 }
@@ -231,8 +252,8 @@ impl IExplorerCommand_Impl for Root_Impl {
         self.note(items);
         dup(if self.compressing() {
             "Compress"
-        } else if self.kind.is_none() {
-            "RightClick Convert" // folders: opens the app
+        } else if self.kind.is_none() || store() {
+            "RightClick Convert" // folders open the app; the Store copy has one entry for everything
         } else {
             "Convert"
         })
@@ -279,7 +300,20 @@ impl IExplorerCommand_Impl for Root_Impl {
             return Err(E_NOTIMPL.into());
         }
         let shape = self.shape.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let list = if self.compressing() { compress_actions() } else { actions(self.kind, shape.as_ref()) };
+        let mut list = if self.compressing() { compress_actions() } else { actions(self.kind, shape.as_ref()) };
+        if store() && !self.compressing() {
+            let compressible = match shape.as_ref() {
+                Some(s) => s.compressible,
+                None => self.kind.map(|k| COMPRESS_KINDS.contains(&k)).unwrap_or(false),
+            };
+            if compressible {
+                // Formats, then Compress, then "More options…" last.
+                let at = list.len() - 1;
+                let mut extra = store_compress_actions();
+                extra.push(Action::Separator);
+                list.splice(at..at, extra);
+            }
+        }
         let commands: Vec<IExplorerCommand> = list
             .into_iter()
             .map(|action| Sub { action, seen: self.seen.clone(), _alive: Alive::new() }.into())
@@ -304,6 +338,7 @@ impl IExplorerCommand_Impl for Sub_Impl {
             Action::Combine(label) => label,
             Action::Options => "More options\u{2026}",
             Action::Squeeze(_, label) => label,
+            Action::ToSize if store() => "Compress to a specific size\u{2026}",
             Action::ToSize => "To a specific size\u{2026}",
             Action::Separator => "",
         })

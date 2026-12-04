@@ -21,6 +21,9 @@ fn exe() -> String {
 }
 
 pub fn is_installed() -> bool {
+    if store() {
+        return true;
+    }
     package_registered() || classic_installed()
 }
 
@@ -453,10 +456,26 @@ fn remove_classic_verbs() {
     notify_shell();
 }
 
+/// Installed from the Microsoft Store: Windows itself adds the menu from the
+/// package, so there is nothing to register and nothing to turn off.
+pub fn store() -> bool {
+    let dir = install_dir();
+    dir.join("store.mode").exists() || dir.to_string_lossy().to_ascii_lowercase().contains(r"\windowsapps\")
+}
+
 /// Turn the right-click menu on. Prefers the Windows 11 top-level entry and
 /// keeps the classic one only when that is not possible, so the menu never
 /// shows RightClick Convert twice.
 pub fn install() -> Result<()> {
+    if store() {
+        // A copy downloaded from the website may still have its own menu: drop
+        // it so the menu never shows RightClick Convert twice.
+        if package_registered() || is_registered(COMPRESS_PACKAGE) {
+            unregister_package();
+        }
+        let _ = remove_registry();
+        return Ok(());
+    }
     install_registry()?;
     if modern_available() && register_package() {
         remove_classic_verbs();
@@ -468,6 +487,9 @@ pub fn install() -> Result<()> {
 }
 
 pub fn remove() -> Result<()> {
+    if store() {
+        return Ok(());
+    }
     unregister_package();
     remove_registry()
 }

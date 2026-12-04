@@ -320,4 +320,5 @@ dialog.welcome { width: min(540px, calc(100vw - 40px)); }
 .w-foot { padding: 16px 28px 26px; }
 /* Mac: the red/yellow/green buttons sit at the top left of the header. */
 .mac .win-btn, .mac .win-only { display: none; }
+.store .store-hide { display: none; }
 .mac .titlebar { padding-left: 84px; }
