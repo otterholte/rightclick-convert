@@ -126,6 +126,7 @@ h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.0
 .noadmin { text-align: left; margin: 14px auto 0; max-width: 520px; font-size: 14.5px; color: var(--text-2); }
 .noadmin summary { cursor: pointer; font-weight: 600; color: var(--text); padding: 6px 0; }
 .noadmin pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--soft); overflow-x: auto; font-size: 12.5px; }
+.noadmin .it { font-size: 13.5px; color: var(--text-3, var(--text-2)); }
 .noadmin code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
 
 .faq { max-width: 720px; margin: 34px auto 0; display: grid; gap: 10px; }
@@ -215,6 +216,15 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
         <li>If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
         <li>Right-click any file and choose <b>Convert</b> or <b>Compress</b>. On some PCs they're under <b>Show more options</b>.</li>
       </ol>
+      <details class="noadmin">
+        <summary>Need an admin password on your work computer? Install it just for you</summary>
+        <p>The installer puts the app in your own user folder, so it never needs an admin password. If Windows still won't open it, open <b>PowerShell</b> from the Start menu (the normal one, not "Run as administrator") and paste these one at a time:</p>
+        <pre><code>Unblock-File "$env:USERPROFILE\Downloads\RightClick-Convert-Setup.exe"</code></pre>
+        <pre><code>&amp; "$env:USERPROFILE\Downloads\RightClick-Convert-Setup.exe"</code></pre>
+        <p>The first line clears the "downloaded from the internet" flag on this one file, so it opens without the security prompt. The second runs the installer. Saved it somewhere other than Downloads? Change the path in both lines.</p>
+        <p>Without admin rights, <b>Convert</b> and <b>Compress</b> show up under <b>Show more options</b> when you right-click.</p>
+        <p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p>
+      </details>
     </div>
     <div class="dl" id="dl-mac">
       <img src="media/logo.svg" alt="">
@@ -227,12 +237,13 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
         <li>Right-click any file in Finder and choose <b>Convert</b> or <b>Compress</b>. Not there? Turn on RightClick Convert in <b>System Settings</b> → <b>General</b> → <b>Login Items &amp; Extensions</b>.</li>
       </ol>
       <details class="noadmin">
-        <summary>No admin password? Install it just for you</summary>
-        <p>Open the .dmg, then paste these into <b>Terminal</b> one at a time:</p>
+        <summary>Need an admin password on your work computer? Install it just for you</summary>
+        <p>This puts the app in your own Applications folder, so no admin password is needed. Open the .dmg, then paste these into <b>Terminal</b> one at a time:</p>
         <pre><code>mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/RightClick Convert/RightClick Convert.app" ~/Applications/</code></pre>
         <pre><code>xattr -dr com.apple.quarantine ~/Applications/"RightClick Convert.app"</code></pre>
         <pre><code>open ~/Applications/"RightClick Convert.app"</code></pre>
         <p>The second line clears the "downloaded from the internet" flag on this one app, so it opens without the security prompt.</p>
+        <p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p>
       </details>
     </div>
   </div>
