@@ -417,7 +417,10 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const ease = (x) => 1 - Math.pow(1 - x, 3), io = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   const P = (t, a, b, e = ease) => e(clamp((t - a) / (b - a)));
   const W = (t, a, b, f = .15) => Math.min(P(t, a, a + f, (x) => x), 1 - P(t, b - f, b, (x) => x));
-  const put = (el, x, y, o = 1, s = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${s})`; el.style.opacity = o; };
+  // On phones the window sits in the middle of the stage, and everything moves with it.
+  const phone = matchMedia('(max-width: 620px)');
+  let OX = 0;
+  const put = (el, x, y, o = 1, s = 1) => { el.style.transform = `translate(${x + OX}px,${y}px) scale(${s})`; el.style.opacity = o; };
   const path = (t, k) => { if (t <= k[0][0]) return [k[0][1], k[0][2]]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { const q = io(clamp((t - k[i - 1][0]) / (k[i][0] - k[i - 1][0]))); return [k[i - 1][1] + (k[i][1] - k[i - 1][1]) * q, k[i - 1][2] + (k[i][2] - k[i - 1][2]) * q]; } const l = k[k.length - 1]; return [l[1], l[2]]; };
   const LOOP = 9;
   const M1 = { x: 150, y: 172 }, M2 = { x: 150 + 154, y: 172 + 113 - 14 };
@@ -436,12 +439,12 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     $s('m1conv').classList.toggle('hot', t > 2.25);
     put($s('m2'), M2.x, M2.y + (1 - P(t, 2.5, 2.7)) * -5, W(t, 2.5, 4.05, .1));
     $s('m2jpg').classList.toggle('hot', t > 3.15);
-    put($s('stst'), 270, 372 + (1 - P(t, 4.1, 4.45)) * 20, W(t, 4.1, 7.9, .25));
-    const [cx, cy] = path(t, [[.2, 300, 400], [.6, 10, 110], [1.2, 362, 210], [1.5, M1.x, M1.y], [1.9, M1.x, M1.y], [2.25, M1.x + 70, M1.y + 113], [2.6, M1.x + 140, M1.y + 113], [3.15, M2.x + 34, M2.y + 14], [3.9, M2.x + 34, M2.y + 14], [4.6, 470, 230]]);
+    put($s('stst'), OX ? 65 : 270, 372 + (1 - P(t, 4.1, 4.45)) * 20, W(t, 4.1, 7.9, .25));
+    const [cx, cy] = path(t, [[.2, 300, 400], [.6, 10, 110], [1.2, 362, 210], [1.5, M1.x, M1.y], [1.9, M1.x, M1.y], [2.25, M1.x + 70, M1.y + 113], [2.6, M1.x + 140, M1.y + 113], [3.15, M2.x + 34, M2.y + 14], [3.9, M2.x + 34, M2.y + 14], [4.6, 470 - OX, 230]]);
     put($s('sptr'), cx, cy, W(t, .2, 5, .25), (t > 1.5 && t < 1.6) || (t > 3.85 && t < 3.95) ? .88 : 1);
   }
-  const fit = () => { stage.style.transform = `scale(${scene.clientWidth / 540})`; };
-  fit(); addEventListener('resize', fit);
+  const fit = () => { OX = phone.matches ? 80 : 0; stage.style.transform = `scale(${scene.clientWidth / 540})`; };
+  fit(); addEventListener('resize', () => { fit(); if (still) draw(6); });
   if (still) { draw(6); return; }
   let start = performance.now(), visible = true;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(scene);
