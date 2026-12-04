@@ -1,13 +1,14 @@
 // Full-page screenshot of a URL in headless Edge, at a given width.
 //   node scripts/page_shot.mjs <url> <width> <out.png> [mobile]
 import { spawn } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [url, width, out, mobile] = process.argv.slice(2);
 const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
 const RUN = String(Date.now()), PORT = 9556;
-const edge = spawn(EDGE, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(process.env.TEMP, 'rcc-shot-' + RUN)}`, '--hide-scrollbars', '--mute-audio', '--no-first-run', `${url}${url.includes('?') ? '&' : '?'}shot=${RUN}`], { stdio: 'ignore' });
+const PROFILE = join(process.env.TEMP, 'rcc-shot-' + RUN);
+const edge = spawn(EDGE, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, '--hide-scrollbars', '--mute-audio', '--no-first-run', `${url}${url.includes('?') ? '&' : '?'}shot=${RUN}`], { stdio: 'ignore' });
 let target;
 for (let i = 0; i < 100 && !target; i++) {
   try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === 'page' && t.url.includes(RUN)); } catch {}
@@ -30,3 +31,6 @@ writeFileSync(out, Buffer.from(shot.result.data, 'base64'));
 console.log(out, info);
 try { await Promise.race([send('Browser.close'), new Promise((r) => setTimeout(r, 2000))]); } catch {}
 ws.close(); edge.kill();
+// Each run gets a fresh browser profile (hundreds of MB); delete it once Edge has let go.
+for (let i = 0; i < 20; i++) { try { rmSync(PROFILE, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 300)); } }
+process.exit(0);
