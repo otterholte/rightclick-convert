@@ -134,8 +134,7 @@ h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.0
 .dl .meta { color: var(--text-3); font-size: 14.5px; margin: 4px 0 22px; }
 .dl ol { text-align: left; margin: 24px auto 0; padding: 18px 22px 18px 40px; border-radius: 14px; background: var(--soft); color: var(--text-2); font-size: 15px; display: grid; gap: 6px; max-width: 520px; }
 .dl ol b { color: var(--text); }
-.alt-dl { display: block; margin: 12px auto 0; color: var(--text-3); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
-.alt-dl:hover { color: var(--a); }
+.dl-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 @media (max-width: 860px) { .dls { grid-template-columns: 1fr; max-width: 640px; } }
 @media (max-width: 620px) { .dl { padding: 26px 18px; } .dl .btn { width: 100%; } }
 .noadmin { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 520px; margin: 18px auto 0; padding: 14px 18px; border-radius: 16px; border: 1px solid #f3c9b1; background: var(--a-soft); color: var(--text-2); font: 500 14.5px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--ease); }
@@ -303,12 +302,11 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
       <img src="media/logo.svg" alt="">
       <h3>For Windows</h3>
       <div class="meta">Windows 10 &amp; 11 · 50 MB · Free</div>
-      <a class="btn primary" id="dl-win-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Get it from Microsoft Store</span></a>
-      <a class="alt-dl dl-win-link" href="#">Store blocked on your PC? Download the installer instead</a>
+      <div class="dl-pair"><a class="btn primary" id="dl-win-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Get it from Microsoft Store</span></a><a class="btn dl-win-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download the installer</span></a></div>
       <ol>
-        <li>Click <b>Get</b> in the Microsoft Store. It installs in a few seconds, with no warnings.</li>
-        <li>Right-click any file, choose <b>RightClick Convert</b>, then <b>Convert</b> or <b>Compress</b>.</li>
-        <li>Using the installer instead? If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
+        <li><b>Microsoft Store:</b> click <b>Get</b>. It installs in a few seconds, with no warnings. <b>Installer:</b> open <b>RightClick-Convert-Setup.exe</b>; no admin password needed.</li>
+        <li>Right-click any file and choose <b>Convert</b> or <b>Compress</b>. In the Store version they sit under <b>RightClick Convert</b>; with the installer they may be under <b>Show more options</b>.</li>
+        <li>Installer only: if Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
       </ol>
       <button type="button" class="noadmin" data-open="dlg-win"><span><b>Need an admin password on your work computer?</b>Bypass it and install it just for you</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l6 6-6 6"/></svg></button>
     </div>
@@ -410,9 +408,8 @@ document.querySelectorAll('.steps-dlg').forEach((d) => {
 });
 const heroDl = document.getElementById('heroDl');
 if (onWindows) {
-  heroDl.href = STORE;
-  heroDl.target = '_blank'; heroDl.rel = 'noopener';
-  document.getElementById('heroFine').textContent = 'Free forever · From the Microsoft Store · No account';
+  heroDl.href = '#download';
+  document.getElementById('heroFine').textContent = 'Free forever · Microsoft Store or direct download · No account';
 } else if (onMac) {
   heroDl.href = DOWNLOAD_MAC;
   document.getElementById('heroDlText').textContent = 'Download for Mac';
