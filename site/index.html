@@ -134,6 +134,8 @@ h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.0
 .dl .meta { color: var(--text-3); font-size: 14.5px; margin: 4px 0 22px; }
 .dl ol { text-align: left; margin: 24px auto 0; padding: 18px 22px 18px 40px; border-radius: 14px; background: var(--soft); color: var(--text-2); font-size: 15px; display: grid; gap: 6px; max-width: 520px; }
 .dl ol b { color: var(--text); }
+.alt-dl { display: block; margin: 12px auto 0; color: var(--text-3); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.alt-dl:hover { color: var(--a); }
 @media (max-width: 860px) { .dls { grid-template-columns: 1fr; max-width: 640px; } }
 @media (max-width: 620px) { .dl { padding: 26px 18px; } .dl .btn { width: 100%; } }
 .noadmin { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 520px; margin: 18px auto 0; padding: 14px 18px; border-radius: 16px; border: 1px solid #f3c9b1; background: var(--a-soft); color: var(--text-2); font: 500 14.5px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--ease); }
@@ -301,11 +303,12 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
       <img src="media/logo.svg" alt="">
       <h3>For Windows</h3>
       <div class="meta">Windows 10 &amp; 11 · 50 MB · Free</div>
-      <a class="btn primary" id="dl-win-btn" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a>
+      <a class="btn primary" id="dl-win-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Get it from Microsoft Store</span></a>
+      <a class="alt-dl dl-win-link" href="#">Store blocked on your PC? Download the installer instead</a>
       <ol>
-        <li>Open <b>RightClick-Convert-Setup.exe</b>. It installs in a few seconds, no admin password.</li>
-        <li>If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
-        <li>Right-click any file and choose <b>Convert</b> or <b>Compress</b>. On some PCs they're under <b>Show more options</b>.</li>
+        <li>Click <b>Get</b> in the Microsoft Store. It installs in a few seconds, with no warnings.</li>
+        <li>Right-click any file, choose <b>RightClick Convert</b>, then <b>Convert</b> or <b>Compress</b>.</li>
+        <li>Using the installer instead? If Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
       </ol>
       <button type="button" class="noadmin" data-open="dlg-win"><span><b>Need an admin password on your work computer?</b>Bypass it and install it just for you</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l6 6-6 6"/></svg></button>
     </div>
@@ -331,7 +334,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
     <details><summary>Is there a limit on how many files?</summary><p>No. Convert one file or thousands at once, as big as you like. There are no daily caps and no size limits.</p></details>
     <details><summary>Does it work on a Mac?</summary><p>Yes. On macOS 11 or newer, Convert and Compress appear when you right-click files in Finder, just like on Windows. Word, Excel and PowerPoint conversions are Windows-only for now; photos (HEIC too), video, audio and PDFs all work.</p></details>
     <details><summary>Do my files get uploaded?</summary><p>No. Everything happens on your own computer, and it works with the internet switched off. Nothing is ever uploaded to the internet, and we never see, collect or store any of your files or documents.</p></details>
-    <details><summary>Why does Windows show a warning when I install it?</summary><p>Windows warns about any app that hasn't paid for a code-signing certificate. Click <b>More info</b>, then <b>Run anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
+    <details><summary>Why does Windows show a warning when I install it?</summary><p>Get it from the <b>Microsoft Store</b> and there's no warning: Microsoft checks and signs it. The direct installer isn't signed, so Windows warns about it. Click <b>More info</b>, then <b>Run anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
     <details><summary>Why does my Mac say it can't check the app?</summary><p>Apple shows that for apps that haven't been through its paid review yet. Open <b>System Settings</b> → <b>Privacy &amp; Security</b> and click <b>Open Anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
     <details><summary>Do I need Microsoft Office?</summary><p>Only on Windows, to convert Word, Excel and PowerPoint files, or a PDF into Word. Everything else works without it.</p></details>
   </div>
@@ -348,12 +351,13 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
 <script>
 const REPO = 'https://github.com/otterholte/rightclick-convert';
 const DOWNLOAD = REPO + '/releases/latest/download/RightClick-Convert-Setup.exe';
+const STORE = 'https://apps.microsoft.com/detail/9NG69WNSW59G';
 const DOWNLOAD_MAC = REPO + '/releases/latest/download/RightClick-Convert-mac.dmg';
 document.querySelectorAll('[data-repo]').forEach((a) => { a.href = REPO; a.target = '_blank'; a.rel = 'noopener'; });
 const onWindows = /Windows/.test(navigator.userAgent);
 // iPads also say "Macintosh", but have a touch screen.
 const onMac = /Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
-document.getElementById('dl-win-btn').href = DOWNLOAD;
+document.getElementById('dl-win-btn').href = STORE;
 document.getElementById('dl-mac-btn').href = DOWNLOAD_MAC;
 document.querySelectorAll('.dl-win-link').forEach((a) => { a.href = DOWNLOAD; });
 document.querySelectorAll('.dl-mac-link').forEach((a) => { a.href = DOWNLOAD_MAC; });
@@ -406,7 +410,9 @@ document.querySelectorAll('.steps-dlg').forEach((d) => {
 });
 const heroDl = document.getElementById('heroDl');
 if (onWindows) {
-  heroDl.href = DOWNLOAD;
+  heroDl.href = STORE;
+  heroDl.target = '_blank'; heroDl.rel = 'noopener';
+  document.getElementById('heroFine').textContent = 'Free forever · From the Microsoft Store · No account';
 } else if (onMac) {
   heroDl.href = DOWNLOAD_MAC;
   document.getElementById('heroDlText').textContent = 'Download for Mac';
