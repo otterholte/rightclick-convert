@@ -38,7 +38,7 @@ Convert and compress photos, video, audio and PDFs straight from the right-click
 <tr>
 <td width="33%" valign="top">
 
-### 🖱️ Right where your files are
+### 🖱️ Right in your folder
 No website, no app to open. Right-click the files in your folder and pick a format. The new files appear right next to the originals.
 
 </td>
