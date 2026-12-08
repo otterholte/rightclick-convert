@@ -157,8 +157,8 @@ detector had clear enough terms).
 
 | | Before | Now |
 | --- | --- | --- |
-| Windows installer | 49 MB | about 56 MB (ONNX Runtime adds 17 MB unpacked, 7 MB packed) |
-| Mac disk image | 90 MB | about 120 MB (the universal ONNX Runtime library is 75 MB unpacked) |
+| Windows installer | 49 MB | 60 MB, measured on the build machine (ONNX Runtime is most of the difference); 160 MB once installed |
+| Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
 | First use of… | Downloads |

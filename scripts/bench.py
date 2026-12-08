@@ -50,13 +50,21 @@ CASES = [
 ]
 
 
+LEFT_GPU = []  # why a model was moved off the graphics backend, if any was
+
+
 def run(args, picture, backend, out):
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     t = time.time()
     p = subprocess.run([str(CLI), "--quiet", *args, "--backend", backend, "--out", str(out), str(picture)],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
+                       env={**os.environ, "RCC_TRACE": "1"})
+    if backend == "gpu":
+        for line in p.stderr.splitlines():
+            if line.startswith("[trace] ") and line[8:] not in LEFT_GPU:
+                LEFT_GPU.append(line[8:])
     secs = time.time() - t
     fin = next((json.loads(l) for l in p.stdout.splitlines() if l.startswith('{"type":"finished"')), None)
     if not fin or fin["failed"]:
@@ -93,6 +101,12 @@ def main():
         run(args, work / picture, "cpu", work / "o")
         cells.append(fmt(run(args, work / picture, "cpu", work / "o")))
         print(f"| {name} | {size} | " + " | ".join(cells) + " |", flush=True)
+    if gpu:
+        print()
+        print("Every model stayed on the graphics backend." if not LEFT_GPU else
+              "Moved to the processor part-way (those graphics timings are really processor timings):")
+        for line in LEFT_GPU:
+            print(f"- {line[:400]}")
     shutil.rmtree(work, ignore_errors=True)
 
 

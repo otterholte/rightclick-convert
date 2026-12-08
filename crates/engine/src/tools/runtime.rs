@@ -213,6 +213,14 @@ fn build(path: &PathBuf, device: Device, fixed: Option<(usize, usize)>) -> Resul
     b.commit_from_file(path).map_err(|err| anyhow!("{err}"))
 }
 
+/// With RCC_TRACE set, say on the error stream why a model left the
+/// graphics backend (scripts/bench.py prints these under its table).
+fn trace(model_id: &str, what: String) {
+    if std::env::var_os("RCC_TRACE").is_some() {
+        eprintln!("[trace] {model_id}: {}", what.replace('\n', " "));
+    }
+}
+
 impl Net {
     /// Load an installed model. `fixed` is the one input size it will be
     /// run at, when that is known.
@@ -226,7 +234,13 @@ impl Net {
             // A graphics driver that fails here must not take the job down.
             match std::panic::catch_unwind(|| build(&path, Device::Gpu, fixed)) {
                 Ok(Ok(s)) => (s, Device::Gpu),
-                _ => (build(&path, Device::Cpu, fixed).with_context(|| format!("The {name} model could not be loaded"))?, Device::Cpu),
+                failed => {
+                    trace(model_id, match &failed {
+                        Ok(Err(e)) => format!("could not be prepared for the graphics backend: {e:#}"),
+                        _ => "the graphics backend crashed while preparing it".into(),
+                    });
+                    (build(&path, Device::Cpu, fixed).with_context(|| format!("The {name} model could not be loaded"))?, Device::Cpu)
+                }
             }
         } else {
             (build(&path, Device::Cpu, fixed).with_context(|| format!("The {name} model could not be loaded"))?, Device::Cpu)
@@ -276,6 +290,10 @@ impl Net {
                 if self.device != Device::Gpu {
                     return other;
                 }
+                trace(&self.model_id, match &other {
+                    Err(e) => format!("failed on the graphics backend: {e:#}"),
+                    Ok(_) => "the graphics backend returned numbers that are not numbers".into(),
+                });
                 self.fall_back_to_cpu()?;
                 *fell_back = true;
                 self.run(shape, data.to_vec())
