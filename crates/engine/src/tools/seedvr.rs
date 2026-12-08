@@ -336,7 +336,11 @@ pub fn upscale(px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(d
 
 fn attempt(px: &Pixels, nw: u32, nh: u32, side: u32, last_try: bool, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Pixels> {
     let exe = sd_cli()?;
-    let dit = models::require(DIT)?;
+    // RCC_SEEDVR2_DIT: another SeedVR2 GGUF, for comparing quantisations.
+    let dit = match std::env::var_os("RCC_SEEDVR2_DIT") {
+        Some(p) => PathBuf::from(p),
+        None => models::require(DIT)?,
+    };
     let vae = models::require(VAE)?;
     let device = device().ok_or_else(|| anyhow!("No graphics card that can run SeedVR2 was found"))?;
     let scratch = Scratch::new()?;
