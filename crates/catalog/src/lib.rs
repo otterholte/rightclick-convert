@@ -362,8 +362,8 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
     a("resize", ToolGroup::Resize, "Custom size\u{2026}", "Resize\u{2026}", true),
     a("upscale-2x", ToolGroup::Upscale, "2\u{d7} Fast", "Upscale 2\u{d7} (Fast)", false),
     a("upscale-4x", ToolGroup::Upscale, "4\u{d7} Standard", "Upscale 4\u{d7} (Standard)", false),
-    a("upscale-4x-hq", ToolGroup::Upscale, "4\u{d7} High Quality", "Upscale 4\u{d7} (High Quality)", false),
-    a("upscale-art", ToolGroup::Upscale, "Enhance Artwork", "Upscale Artwork 4\u{d7}", false),
+    a("upscale-4x-hq", ToolGroup::Upscale, "Upscale", "Upscale", false),
+    a("upscale-art", ToolGroup::Upscale, "Enhance Artwork", "Upscale Artwork", false),
     a("upscale", ToolGroup::Upscale, "Custom Resolution\u{2026}", "Upscale to a custom size\u{2026}", true),
     a("remove-bg", ToolGroup::Background, "Remove Background", "Remove Background", false),
     a("restore", ToolGroup::Restore, "Automatic Restoration", "Restore Photo (Automatic)", false),
@@ -377,9 +377,11 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
 
 /// Tools left out of every menu: Sharpen Blur because its model is not
 /// published yet; Automatic Restoration because on real old photos it did
-/// not do a good enough job (Eli's call, 2026-12-07). The engine and
-/// `rcc-cli --tool restore` still have it.
-pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore"];
+/// not do a good enough job (Eli's call, 2026-12-07); 2x Fast and 4x
+/// Standard because Upscale (SeedVR2) replaced them, and Enhance Faces
+/// because it invented faces (Eli's calls, 2026-12-08). The engine and
+/// `rcc-cli --tool ...` still have the upscalers and Automatic Restoration.
+pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore", "upscale-2x", "upscale-4x", "restore-faces"];
 
 pub fn tool_actions() -> Vec<ToolAction> {
     TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
@@ -502,8 +504,9 @@ mod tools_tests {
         assert_eq!(ids, ["resize-50", "resize-1920", "resize", "strip-metadata", "ai-tools"]);
         assert!(tool_menu(false).last().unwrap().opens_app);
         let all: Vec<&str> = tool_menu(true).iter().map(|t| t.id).collect();
-        assert!(all.contains(&"upscale-4x") && all.contains(&"remove-bg") && all.contains(&"restore-colorize"));
-        assert!(!all.contains(&"restore"));
+        assert!(all.contains(&"upscale-4x-hq") && all.contains(&"remove-bg") && all.contains(&"restore-colorize"));
+        assert!(!all.contains(&"restore") && !all.contains(&"restore-faces") && !all.contains(&"upscale-4x"));
+        assert_eq!(tool_action("upscale-4x-hq").unwrap().flat, "Upscale");
         assert!(!all.contains(&"ai-tools"));
         // The entry is not a tool that can be run.
         assert!(tool_action("ai-tools").is_none());

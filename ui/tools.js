@@ -10,21 +10,20 @@ const Tools = (() => {
     { id: "metadata", label: "Remove Metadata", hint: "Takes out location, camera details and dates. No quality loss." },
   ];
   const UPSCALE_MODELS = [
-    { id: "fast", label: "Standard", hint: "Quick, and right for most photos." },
-    { id: "quality", label: "High", hint: "High Quality: the most natural detail and texture (SeedVR2, on the graphics card). Large pictures can take several minutes." },
+    { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2, on the graphics card). Large pictures can take several minutes." },
+    { id: "fast", label: "Quick", hint: "Faster and smoother, with less added detail." },
     { id: "artwork", label: "Artwork", hint: "For drawings, anime and digital art." },
     { id: "lanczos", label: "No AI", hint: "Plain smooth enlargement. Instant, adds no detail." },
   ];
   const RESTORE = [
     { id: "restore", label: "Automatic", hint: "Looks at each photo and applies only what it needs." },
-    { id: "faces", label: "Enhance Faces", hint: "Sharpens faces. The rest of the photo is left alone." },
     { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle. Large photos take minutes without a graphics card." },
     { id: "scratches", label: "Repair Scratches", hint: "Fills scratches, dust and tears on old prints." },
   ];
   const s = {
     kind: "upscale",
     resizeMode: "percent", percent: 50, width: 1920, height: 1920,
-    upModel: "fast", upSize: "4", upW: "", upH: "",
+    upModel: "quality", upSize: "4", upW: "", upH: "",
     bg: "transparent", bgColour: "#ffffff", small: false,
     restore: "restore", strength: "standard",
     format: "",

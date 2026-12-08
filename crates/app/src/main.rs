@@ -707,8 +707,8 @@ fn tool_words(id: &str) -> (&'static str, &'static str) {
     match id {
         "resize-50" | "resize-1920" | "resize" => ("Resizing", "Resized"),
         "upscale-2x" => ("Upscaling 2\u{d7}", "Upscaled 2\u{d7}"),
-        "upscale-art" => ("Upscaling artwork", "Artwork upscaled 4\u{d7}"),
-        "upscale-4x" | "upscale-4x-hq" | "upscale" => ("Upscaling 4\u{d7}", "Upscaled 4\u{d7}"),
+        "upscale-art" => ("Upscaling artwork", "Artwork upscaled"),
+        "upscale-4x" | "upscale-4x-hq" | "upscale" => ("Upscaling", "Upscaled"),
         "remove-bg" => ("Removing the background", "Background removed"),
         "restore" => ("Restoring", "Restored"),
         "restore-faces" => ("Enhancing faces", "Faces enhanced"),
@@ -896,7 +896,7 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
             Ok(false) => Some(Summary { cancelled: true, ..Default::default() }),
             Err(e) => Some(Summary { failed: files.len(), first_error: Some(e), ..Default::default() }),
         };
-        // 4x High Quality on a big picture can take minutes: say so first.
+        // Upscale (SeedVR2) on a big picture can take minutes: say so first.
         if stopped.is_none() {
             let hint = opts.tool.as_ref().and_then(|t| rcc_engine::tools::upscale::seedvr_seconds(t, &files)).and_then(wait_hint);
             if let Some(h) = hint {
