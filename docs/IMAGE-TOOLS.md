@@ -1,0 +1,225 @@
+# Image tools: design, choices and status
+
+How the right-click image tools are built, which models and runtime were chosen and
+why, what they cost in download size and memory, and what is done and not done.
+Licences are in [LICENSING.md](LICENSING.md); measurements are in
+[BENCHMARKS.md](BENCHMARKS.md).
+
+## What the user gets
+
+Right-click one or more pictures:
+
+```
+Image Tools
+├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
+├─ AI Upscale        2× Fast · 4× Standard · 4× High Quality · Enhance Artwork · Custom Resolution…
+├─ Remove Background
+├─ Restore Photo     Automatic Restoration · Enhance Faces · Remove Noise · Repair Scratches
+└─ Remove Metadata
+```
+
+Convert and Compress stay where they were, as their own top-level entries.
+
+- **Windows 11 menu**: Image Tools is one flyout with every action in a flat list
+  (that menu allows one level only). The classic menu (**Show more options**,
+  and Windows 10) and Finder show the grouped form above.
+- An action without "…" starts at once and shows the small progress popup. An
+  action with "…" opens the window on that tool, with its options and a
+  before/after preview.
+- Results are saved next to the original as `photo-upscaled-4x.png`,
+  `photo-no-background.png`, `photo-restored.jpg`, `photo-faces-enhanced.jpg`,
+  `photo-denoised.jpg`, `photo-repaired.jpg`, `photo-resized.jpg`,
+  `photo-no-metadata.jpg`. The original is never changed, and an existing result
+  is never replaced (`photo-resized (2).jpg`). The names use a dash, like the
+  existing `photo-compressed.jpg`, rather than the underscore in the brief.
+- Everything runs on the computer. The only network use is downloading a model the
+  first time a tool needs it, after asking, from a pinned address with a checksum.
+
+## Architecture
+
+```
+Explorer / Finder menu ──► rightclick-convert --quick <tool> files…      (popup)
+                      └──► rightclick-convert --open --tool <tool> files… (window)
+                                        │
+                         crates/app (Tauri: window, popup, settings, model manager)
+                                        │
+                         crates/engine/src/tools
+                         ├─ mod.rs        options, output names and formats, run one file
+                         ├─ models.rs     manifest, download + SHA-256, install/remove/import
+                         ├─ runtime.rs    ONNX Runtime: pick GPU or processor, fall back
+                         ├─ tile.rs       cut big pictures into tiles sized to the memory budget
+                         ├─ upscale.rs    Real-ESRGAN, Lanczos, resize
+                         ├─ background.rs IS-Net / U²-Net, edge refinement, colour fill
+                         ├─ faces.rs      YuNet detection, alignment, GFPGAN, blend back
+                         ├─ restore.rs    noise, scratches, the automatic pipeline
+                         ├─ analyze.rs    noise, blur and black-and-white measurements
+                         └─ metadata.rs   lossless metadata removal
+```
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Tool list and menu wording | `crates/catalog` | One list drives the Windows menus, the Finder menu (`menu.json`), the window and the tests. |
+| Windows 11 menu | `crates/shellext` | A third `IExplorerCommand` entry next to Convert and Compress, shown only when every selected file is a picture. |
+| Classic menu, packages | `crates/app/src/integration.rs` | Registry entries under the current user; no administrator rights. |
+| Finder menu | `mac/finder` | `MenuPlan.swift` builds the submenu from `menu.json`; tested without Finder. |
+| Window | `ui/tools.js`, `ui/index.html` | A Convert / Image Tools switch; options per tool; preview; download dialog. |
+| Models | `models/manifest.json`, `models/export/` | What exists, where it comes from, its checksum; scripts that rebuild each file from the official weights. |
+
+### Runtime: ONNX Runtime, one engine everywhere
+
+| | Windows | Mac | Fallback |
+| --- | --- | --- | --- |
+| Engine | ONNX Runtime 1.24.4 | ONNX Runtime 1.23.2 (universal) | |
+| Graphics | DirectML: any DirectX 12 card (Intel, AMD, Nvidia) | Core ML: Apple silicon GPU and Neural Engine | the processor |
+
+The library is loaded from the app folder at run time; if it is missing or will
+not load, the AI tools say so and everything else keeps working.
+
+Why not the alternatives in the brief:
+
+- **NCNN + Vulkan** (what Real-ESRGAN's own tool uses) is fast for that one model
+  family, but it would be a second runtime with its own model format, converters
+  and driver problems, and it has no Core ML path. ONNX Runtime runs every chosen
+  model on every platform with one set of files.
+- **Core ML directly** would mean maintaining a second copy of each model. ONNX
+  Runtime's Core ML backend uses the same ONNX files and caches the compiled
+  model, so only the first use is slow.
+- **CUDA / PyTorch**: never needed by the user. DirectML covers Nvidia cards
+  without a CUDA install.
+
+### Staying inside 8 GB
+
+- A picture is processed in square tiles with mirrored edges and an overlap that
+  is thrown away, so tile borders do not show.
+- The tile size comes from a memory budget: by default a third of the installed
+  memory, between 1 and 6 GB, adjustable in Settings. Each model has a measured
+  cost per tile (`upscale.rs`), so the budget is kept rather than hoped for.
+- Files in a batch run one after another for AI tools (resize and metadata run in
+  parallel).
+- If the graphics card fails mid-job (out of memory, driver reset, or it returns
+  garbage), that tile is redone on the processor and the job carries on.
+- Cancel stops between tiles; nothing half-written is left behind.
+- Output is limited to 250 megapixels and to what the chosen format allows; a
+  request beyond that is reduced and the result says so.
+
+### Automatic Restoration
+
+The photo is measured first, and a stage runs only when its measurement is clearly
+on the wrong side:
+
+1. **Scratches**: only on black-and-white or sepia pictures, which is what the
+   detector was trained on.
+2. **Noise**: wavelet estimate; Light, Standard or Strong, or skipped.
+3. **Blur**: planned (see status).
+4. **Upscale**: 4× when the long side is under 600 pixels, 2× under 1200.
+5. **Faces**: only when a face of a usable size is found.
+6. **Colour**: never automatic. It will be a separate action that writes
+   `photo-colorized.jpg` and leaves both the original and the restored copy alone.
+
+The result names what was done ("Applied scratch repair, noise removal, 4× upscale,
+1 face"), and a photo that needs nothing is left alone with a note. `rcc-cli --plan
+photo.jpg` shows the decision without running it.
+
+### Model manager
+
+- `models/manifest.json` lists each model: file, size, SHA-256, licence, source.
+- A download resumes if interrupted, is checked against its SHA-256, and is thrown
+  away if it does not match. Files live in the user's own folder
+  (`%LOCALAPPDATA%\RightClick Convert\models`, `~/Library/Application
+  Support/RightClick Convert/models`); no administrator rights.
+- Settings lists every model with its size and licence, with Download and Remove
+  for each. The first use of a tool asks before downloading and shows the size
+  (this can be turned off).
+- **Offline**: `models/export/build.py` (or the Models workflow's artifact)
+  produces a folder with every model; Settings > Import models, or `rcc-cli
+  --models import FOLDER`, installs them with the same checksum check. After that
+  the tools never use the network.
+
+## Recommended models (chosen after measuring)
+
+| Tool | Model | Download | Why this one |
+| --- | --- | --- | --- |
+| Upscale 2× and 4× | Real-ESRGAN General v3 | 5 MB | 2 s for a 512-pixel picture on a processor alone, 200 MB of memory. The default. |
+| 4× High Quality | Real-ESRGAN x4plus | 64 MB | Visibly more texture; about 8 times slower. Opt-in. |
+| Enhance Artwork | Real-ESRGAN Anime 6B | 17 MB | Clean lines on illustrations. |
+| No AI | Lanczos | none | Instant, exact; also used for the last step to a custom size. |
+| Remove Background | IS-Net general use | 170 MB | Clean edges at 1024 pixels in 1.3 s, 1.1 GB of memory. |
+| Remove Background, small model | U²-Net small | 4 MB | For weak computers: 0.4 s, 320 MB; rougher edges. |
+| Enhance Faces | YuNet + GFPGAN v1.4 | 0.2 + 325 MB | Conservative by default (blended at 80%); faces only, the rest of the picture is untouched. See the licensing note. |
+| Remove Noise | SCUNet | 71 MB | Needs no noise-level setting and holds up on real (camera, JPEG) noise. |
+| Repair Scratches | Old Photos detector + built-in fill | 144 MB | The detector finds the damage; the fill is the app's own code. |
+
+Rejected after measuring: BiRefNet (12 GB of memory), DRUNet (needs the noise
+level; worse on real noise), the full Old Photos pipeline (heavy, and only its
+detector had clear enough terms).
+
+## Sizes
+
+| | Before | Now |
+| --- | --- | --- |
+| Windows installer | 49 MB | about 56 MB (ONNX Runtime adds 17 MB unpacked, 7 MB packed) |
+| Mac disk image | 90 MB | about 120 MB (the universal ONNX Runtime library is 75 MB unpacked) |
+| Bundled model | | 0.2 MB (face detector) |
+
+| First use of… | Downloads |
+| --- | --- |
+| Upscale 2× / 4× | 5 MB |
+| Remove Background | 170 MB (or 4 MB with the small model) |
+| Enhance Faces | 325 MB |
+| Remove Noise | 71 MB |
+| Repair Scratches | 144 MB |
+| Automatic Restoration | only the stages the photo needs: 5 to 545 MB |
+| Everything (the offline package) | 800 MB |
+
+## Hardware
+
+| Computer | What runs |
+| --- | --- |
+| Windows 10/11 with a DirectX 12 graphics card (Intel, AMD, Nvidia) | DirectML. On a laptop with two cards the stronger one is used. |
+| Windows without a usable card, or with an old DirectML | The processor. Slower, same result. |
+| Mac with Apple silicon | Core ML (GPU and Neural Engine). |
+| Intel Mac | Core ML where it helps, otherwise the processor. |
+| 8 GB of memory | Supported: the default budget there is 2.7 GB per job. |
+
+Settings has Automatic / Graphics card / Processor only, and the memory limit.
+
+Tested so far on the processor (4 cores) and on GitHub's Windows and Mac build
+machines. **Not yet tested on real graphics cards**; see BENCHMARKS.md for what
+that leaves open.
+
+## Status against the brief's phases
+
+| Phase | Item | Status |
+| --- | --- | --- |
+| 1 | Convert and Compress kept, Image Tools added beside them | Done |
+| 1 | Native menus (Windows 11, classic, Finder) | Done; the Windows and Mac builds and menu logic are checked on the build machines, Explorer and Finder themselves need a look on a real desktop |
+| 1 | Resize | Done |
+| 1 | AI Upscale (Fast, Standard, High Quality, Artwork, Custom, No AI) | Done |
+| 1 | Remove Background (transparent PNG, edge refinement, colour fill) | Done |
+| 1 | Batch processing | Done |
+| 2 | Enhance Faces | Done |
+| 2 | Remove Noise (Light, Standard, Strong) | Done |
+| 2 | Remove Blur | **Not shipped**: the NAFNet weights could not be fetched (Google Drive). Hidden from the menus. |
+| 2 | Hardware selection, memory limit, fallback | Done; untested on real graphics cards |
+| 2 | Model downloads (ask first, sizes, checksums, remove, offline import) | Done; needs the `models-v1` release published |
+| 3 | Repair Scratches | Done (smooth fill; LaMa would improve large tears) |
+| 3 | Colorize Black & White | **Not shipped**: the DDColor weights could not be fetched (Hugging Face). Hidden from the menus. |
+| 3 | Automatic multi-stage restoration | Done, without the blur and colour stages |
+| 3 | Before/after preview | Done |
+| 3 | Wider hardware testing | Open |
+| | Remove Metadata | Done (lossless for JPG, PNG, WebP, GIF) |
+| | Signed installers | Unchanged from before: the Mac build signs with a Developer ID when one is configured; the Windows installer is unsigned |
+
+### Next milestones
+
+1. Publish the `models-v1` release (Actions > Publish models), then cut the app
+   release.
+2. Try the build on real hardware: one Windows PC with a graphics card, one
+   without, an Apple silicon Mac and an Intel Mac. Record the numbers in
+   BENCHMARKS.md.
+3. Add Remove Blur (NAFNet, MIT) and Colorize (DDColor, Apache-2.0): fetch the
+   weights, add export scripts and manifest entries, write the two stages (the
+   pipeline already has their slots), remove the two ids from
+   `TOOLS_UNAVAILABLE`.
+4. Optional: LaMa for scratch filling; a pause between tiles when the computer is
+   on battery.

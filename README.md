@@ -99,6 +99,26 @@ Originals are never changed or overwritten. New files are named by their type, l
 
 <sub>Word, Excel and PowerPoint conversions are Windows-only and use the copy of Microsoft Office on the PC. Everything else works on both Windows and Mac.</sub>
 
+## Image tools
+
+Right-click one picture or a whole selection and choose **Image Tools**:
+
+| Tool | What it does |
+| --- | --- |
+| 🔍 **AI Upscale** | Makes a picture 2× or 4× larger and sharper. **4× High Quality** for more detail, **Enhance Artwork** for illustrations, or any size you type in. |
+| ✂️ **Remove Background** | Cuts out the subject and saves a transparent PNG, or puts it on a colour you choose. |
+| 🧑 **Restore Photo** | **Automatic Restoration** looks at the photo and fixes only what it needs. Or pick one: **Enhance Faces**, **Remove Noise**, **Repair Scratches**. |
+| 📐 **Resize Image** | Half size, fit in 1920 pixels, or a size you choose. |
+| 🏷️ **Remove Metadata** | Takes out the camera, date and location details, without touching the picture itself. |
+
+<img src="docs/img/upscale.jpg" width="860" alt="A small photo enlarged four times: without AI it is blurry, with AI Upscale it is sharp">
+
+<img src="docs/img/restore.jpg" width="860" alt="An old scratched photo, the same photo with scratches repaired, and after Automatic Restoration">
+
+The AI runs **on your own computer**: on the graphics card when there is one, on the processor otherwise. The first time you use a tool it asks to download what it needs (from 5 MB for Upscale to 325 MB for Enhance Faces), once. After that it works with the internet switched off, and your pictures are never uploaded. Downloads can be seen and removed in **Settings**.
+
+<sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-restored.jpg` and so on. Originals are never changed.</sub>
+
 ## Install
 
 ### Windows 10 and 11
@@ -128,6 +148,18 @@ Yes. No paid version, no trial, no account and no ads. It's open source and will
 <summary><b>Do my files get uploaded?</b></summary>
 <br>
 No. Everything happens on your own computer and it works with the internet switched off. Nothing is ever uploaded, and we never see, collect or store any of your files.
+</details>
+
+<details>
+<summary><b>Do the AI image tools send my pictures anywhere?</b></summary>
+<br>
+No. The AI runs on your computer. The only thing downloaded is the AI model itself, the first time you use a tool, and it asks first. Your pictures stay on your computer. For a computer with no internet at all, the models can be copied over on a USB stick and added in <b>Settings</b> → <b>Import models</b>.
+</details>
+
+<details>
+<summary><b>How fast are the AI tools?</b></summary>
+<br>
+On a graphics card, a few seconds for most pictures. Without one they still work, just slower: a few seconds to upscale a small photo, up to a few minutes to remove noise from a large one. Measurements are in <a href="docs/BENCHMARKS.md">docs/BENCHMARKS.md</a>.
 </details>
 
 <details>
@@ -162,7 +194,9 @@ It helps other people find it. Ideas and bug reports are welcome in [Issues](htt
 
 ## For developers
 
-RightClick Convert is written in **Rust**, with a [Tauri](https://tauri.app) app, a plain HTML/CSS/JS interface, FFmpeg for audio and video, and PDFium for PDFs.
+RightClick Convert is written in **Rust**, with a [Tauri](https://tauri.app) app, a plain HTML/CSS/JS interface, FFmpeg for audio and video, PDFium for PDFs, and ONNX Runtime for the AI image tools.
+
+The image tools are described in [`docs/IMAGE-TOOLS.md`](docs/IMAGE-TOOLS.md) (design and status), [`docs/LICENSING.md`](docs/LICENSING.md) (every model and library, and what was left out) and [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (speed, memory and quality).
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -178,8 +212,11 @@ RightClick Convert is written in **Rust**, with a [Tauri](https://tauri.app) app
 | `mac` | The Finder extension (Swift) and the Mac build, tool and CI scripts. |
 | `ui` | The interface. |
 | `site` | The landing page (GitHub Pages). |
+| `crates/engine/src/tools` | The image tools: upscale, background removal, restoration, resize, metadata, and the model manager. |
+| `models` | The list of AI models (`manifest.json`) and the scripts that rebuild each one from its official source. See [`models/README.md`](models/README.md). |
+| `docs` | Design, licensing audit and benchmarks for the image tools. |
 | `scripts` | Build, install, test-data, test-runner and Store-package scripts. |
-| `vendor` | `ffmpeg.exe` and `pdfium.dll` (not in git). |
+| `vendor` | `ffmpeg.exe`, `pdfium.dll` and `onnxruntime.dll` (not in git; `scripts\fetch_tools.ps1` and `scripts\fetch_ai_runtime.ps1` download them). |
 
 </details>
 
@@ -188,9 +225,13 @@ RightClick Convert is written in **Rust**, with a [Tauri](https://tauri.app) app
 <br>
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File scripts\fetch_tools.ps1      # once: FFmpeg and PDFium into vendor\
+powershell -ExecutionPolicy Bypass -File scripts\fetch_ai_runtime.ps1 # once: ONNX Runtime into vendor\
 cargo build --release
+cargo test --release -p rcc-engine -p rcc-catalog                     # unit tests
 python scripts\make_testdata.py                                       # once, builds sample files
-python scripts\run_tests.py                                           # end-to-end conversions
+python scripts\run_tests.py                                           # end-to-end conversions and image tools
+python scripts\run_tests.py tools                                     # only the image tools
 powershell -ExecutionPolicy Bypass -File scripts\make_installer.ps1   # dist\RightClick-Convert-Setup.exe
 powershell -ExecutionPolicy Bypass -File scripts\make_store.ps1       # dist\RightClick-Convert.msix
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1          # build + install here
@@ -198,7 +239,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1          # build + 
 
 The installer puts the app in `%LOCALAPPDATA%\Programs\RightClick Convert` (no administrator rights) and opens a welcome screen with three choices: right-click menu, desktop shortcut, and how converted files are named.
 
-The Mac version is built and tested on GitHub's Mac runners (`.github/workflows/mac.yml`) with `mac/fetch_tools.sh`, `mac/build.sh` and `mac/ci_checks.sh`.
+The image tool tests use whichever AI models are installed and report the rest as skipped. `target\release\rcc-cli --models install all` downloads them all (800 MB), or build them yourself as described in [`models/README.md`](models/README.md).
+
+The Mac version is built with `mac/fetch_tools.sh` and `mac/build.sh` on a Mac with Xcode's command-line tools and Rust, which gives `dist/mac/RightClick-Convert-mac.dmg`.
+
+Both versions are built and tested on GitHub's computers on every push: `.github/workflows/windows.yml` (unit tests, every conversion and image tool, the installer, a quiet install, the menu entries, real menu actions and uninstall) and `.github/workflows/mac.yml` (the same, plus the Finder menu and extension). The installers are attached to each run. `.github/workflows/models.yml` rebuilds the AI models from their sources for those tests.
 
 </details>
 
@@ -212,6 +257,6 @@ A result saved next to a file of the same name is named by its type (`photo (JPG
 
 ## License
 
-GPL v3 (see [`LICENSE`](LICENSE)), because RightClick Convert bundles a GPL build of FFmpeg and links imagequant. Third-party notices are in [`licenses/`](licenses).
+GPL v3 (see [`LICENSE`](LICENSE)), because RightClick Convert bundles a GPL build of FFmpeg and links imagequant. Third-party notices are in [`licenses/`](licenses). The AI models and ONNX Runtime are under MIT, BSD and Apache 2.0 licences; the audit is in [`docs/LICENSING.md`](docs/LICENSING.md).
 
 <sub>Called Morph before version 1.1. Installing 1.1 or later replaces Morph and keeps its settings.</sub>

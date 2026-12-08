@@ -18,6 +18,8 @@ $files = @(
   'vendor\ffmpeg.exe',
   'vendor\pdfium.dll',
   'vendor\onnxruntime.dll',
+  'vendor\onnxruntime-LICENSE.txt',
+  'vendor\onnxruntime-ThirdPartyNotices.txt',
   'crates\app\icons\icon.ico',
   'crates\app\icons\compress.ico',
   'crates\app\icons\tools.ico',

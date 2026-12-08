@@ -157,7 +157,7 @@ const Tools = (() => {
       if (!(s.kind === "background" && s.bg === "transparent")) formats.splice(1, 0, ["jpg", "JPG"]);
       for (const [v, l] of formats) sel.append(el("option", { value: v, selected: v === s.format }, l));
       sel.onchange = () => change((v) => (s.format = v))(sel.value);
-      opts.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Save as"), el("span", {}, "The original is never changed")), sel));
+      opts.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Save as"), el("span", {}, "Originals are kept")), sel));
     }
     opts.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Save to"), el("span", { title: state.dest || "" }, state.dest || "Next to the originals")),
       el("button", { class: "btn small", type: "button", onclick: async () => { state.dest = state.dest ? null : await B.pickFolder("Choose where to save the results"); resetResults(); render(); } }, state.dest ? "Reset" : "Change")));

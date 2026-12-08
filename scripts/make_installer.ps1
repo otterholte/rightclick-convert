@@ -16,6 +16,8 @@ $files = @(
   'vendor\ffmpeg.exe',
   'vendor\pdfium.dll',
   'vendor\onnxruntime.dll',
+  'vendor\onnxruntime-LICENSE.txt',
+  'vendor\onnxruntime-ThirdPartyNotices.txt',
   'LICENSE',
   'licenses\THIRD-PARTY-NOTICES.txt'
 )

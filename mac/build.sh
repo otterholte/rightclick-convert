@@ -51,7 +51,7 @@ cp "$WORK/rightclick-convert" vendor/ffmpeg vendor/libpdfium.dylib vendor/libonn
 mkdir -p "$APP/Contents/Resources/models"
 cp models/bundled/*.onnx "$APP/Contents/Resources/models/"
 cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
-cp licenses/THIRD-PARTY-NOTICES.txt "$APP/Contents/Resources/"
+cp licenses/THIRD-PARTY-NOTICES.txt vendor/onnxruntime-LICENSE.txt vendor/onnxruntime-ThirdPartyNotices.txt "$APP/Contents/Resources/"
 cp "$WORK/icon.icns" "$APP/Contents/Resources/"
 sed "s/@VERSION@/$VERSION/g" mac/finder/Info.plist > "$APPEX/Contents/Info.plist"
 lipo -create "$WORK/finder-arm64" "$WORK/finder-x86_64" -output "$APPEX/Contents/MacOS/RightClickConvertFinder"

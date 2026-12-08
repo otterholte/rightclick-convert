@@ -11,6 +11,12 @@ FFmpeg (ffmpeg.exe)            GPL v3 or later. "Essentials" build by Gyan Doshi
                                Includes x264, x265, libvpx, libaom, libwebp,
                                LAME, Opus and Vorbis, each under its own licence.
 PDFium (pdfium.dll)            BSD 3-Clause / Apache 2.0. https://pdfium.googlesource.com/pdfium
+ONNX Runtime (onnxruntime.dll, MIT. Copyright (c) Microsoft Corporation.
+libonnxruntime.dylib)          https://github.com/microsoft/onnxruntime
+                               Runs the AI image tools. Its own third-party
+                               notices are installed next to this file. On
+                               Windows it uses the DirectML that is part of
+                               Windows; on a Mac, Apple's Core ML.
 
 Rust libraries compiled into RightClick Convert
 ----------------------------------
@@ -26,7 +32,45 @@ resvg, tiny-skia               Apache 2.0, MIT or MPL 2.0
 pdfium-render                  MIT or Apache 2.0
 lopdf                          MIT
 rayon, serde, anyhow, zip      MIT or Apache 2.0
+ort                            MIT or Apache 2.0
+sha2, ureq                     MIT or Apache 2.0
 windows, windows-sys           MIT or Apache 2.0
+
+AI models for the image tools
+-----------------------------
+The face detector comes with RightClick Convert. The others are downloaded
+the first time a tool needs them, each from the address in
+models/manifest.json and checked against the SHA-256 recorded there. The
+PyTorch models were converted to ONNX with the scripts in models/export; the
+weights themselves are unchanged.
+
+YuNet face detector            MIT. Copyright (c) 2020 Shiqi Yu.
+                               https://github.com/opencv/opencv_zoo
+Real-ESRGAN (General v3,       BSD 3-Clause. Copyright (c) 2021 Xintao Wang.
+x4plus, Anime 6B)              https://github.com/xinntao/Real-ESRGAN
+IS-Net general use             Apache 2.0. Xuebin Qin and others, "Highly
+                               Accurate Dichotomous Image Segmentation".
+                               https://github.com/xuebinqin/DIS
+                               ONNX file from https://github.com/danielgatis/rembg (MIT)
+U2-Net small (u2netp)          Apache 2.0. Xuebin Qin and others.
+                               https://github.com/xuebinqin/U-2-Net
+                               ONNX file from https://github.com/danielgatis/rembg (MIT)
+GFPGAN v1.4                    Apache 2.0. Copyright (c) 2021 Tencent (THL A29
+                               Limited). https://github.com/TencentARC/GFPGAN
+SCUNet                         Apache 2.0. Kai Zhang and others.
+                               https://github.com/cszn/SCUNet (weights from
+                               https://github.com/cszn/KAIR, MIT)
+Scratch detector from          MIT. Copyright (c) Microsoft Corporation.
+"Bringing Old Photos Back      https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life
+to Life"
+
+The audit behind this list, including what was left out and why, is in
+docs/LICENSING.md.
+
+Test picture
+------------
+scripts/fixtures/portrait.jpg  NASA portrait of astronaut Eileen Collins,
+                               public domain. Used by the tests only.
 
 The full text of each licence is available from the project pages above.
 Office documents are converted by the copy of Microsoft Office already on
