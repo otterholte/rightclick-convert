@@ -112,9 +112,9 @@ const Tools = (() => {
     pane.append(el("div", { class: "group" }, el("h3", {}, "Tool"), list, el("p", { class: "hint" }, KINDS.find((k) => k.id === s.kind).hint)));
 
     if (needsAddon()) {
-      pane.append(el("div", { class: "group addon-note" }, el("h3", {}, "An optional add-on"),
-        el("p", { class: "hint" }, `${KINDS.find((k) => k.id === s.kind).label} is one of the AI tools. They are a one-time download of about ${mb(addon.totalBytes || 0)}, kept in a folder you choose. After that they work without the internet, and your pictures never leave this computer.`),
-        el("button", { class: "btn", type: "button", onclick: () => openAddon() }, "Add AI tools…")));
+      pane.append(el("div", { class: "group addon-note" }, el("h3", {}, "A free add-on"),
+        el("p", { class: "hint" }, `${KINDS.find((k) => k.id === s.kind).label} is one of the free AI tools. They cost nothing: a one-time download of about ${mb(addon.totalBytes || 0)}, kept in a folder you choose. After that they work without the internet, and your pictures never leave this computer.`),
+        el("button", { class: "btn", type: "button", onclick: () => openAddon() }, "Add free AI tools…")));
     }
     if (s.kind === "resize") {
       const g = el("div", { class: "group" }, el("h3", {}, "Size"),
@@ -181,7 +181,7 @@ const Tools = (() => {
     go.className = "btn primary big";
     go.disabled = n === 0 || !!bad;
     const verb = { resize: "Resize", upscale: "Upscale", background: "Remove background from", restore: "Restore", metadata: "Clean" }[s.kind];
-    go.textContent = needsAddon() ? "Add AI tools…" : n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
+    go.textContent = needsAddon() ? "Add free AI tools…" : n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
     if (needsAddon()) go.disabled = false;
     why.hidden = !(bad || n === 0) || needsAddon();
     why.textContent = bad || "Image tools work on pictures.";
@@ -258,9 +258,9 @@ const Tools = (() => {
     if (sum) {
       sum.textContent = addon.problem ? addon.problem
         : addon.on ? `Added. ${mb(addon.totalBytes - addon.missingBytes)} in ${addon.folder}`
-        : `Upscale, Remove Background and Restore Photo. An optional download of about ${mb(addon.totalBytes)}.`;
+        : `Upscale, Remove Background and Restore Photo. Free; a one-time download of about ${mb(addon.totalBytes)}.`;
       sum.classList.toggle("err", !!addon.problem);
-      $("ad-open").textContent = addon.on ? "Manage…" : "Add…";
+      $("ad-open").textContent = addon.on ? "Manage…" : "Add free…";
     }
     return addon;
   }
@@ -272,8 +272,8 @@ const Tools = (() => {
     const show = () => {
       const on = addon.on, need = addon.missingBytes;
       $("ad-lead").textContent = on
-        ? "The AI tools are added. Right-click a picture and look under Image Tools. They run on this computer: no internet needed, and your pictures are never uploaded."
-        : "Upscale, Remove Background and Restore Photo are an optional add-on. One download and they are yours: they run on this computer, work without the internet, and your pictures are never uploaded.";
+        ? "The free AI tools are added. Right-click a picture and look under Image Tools. They run on this computer: no internet needed, and your pictures are never uploaded."
+        : "Upscale, Remove Background and Restore Photo are free. No account, no limits, nothing to pay later. One download and they are yours: they run on this computer, work without the internet, and your pictures are never uploaded.";
       $("ad-what").hidden = on;
       $("ad-folder").textContent = where.folder; $("ad-folder").title = where.folder;
       const room = (n) => (n >= 10 * 1073741824 ? Math.round(n / 1073741824) + " GB" : mb(n));
@@ -286,7 +286,7 @@ const Tools = (() => {
       $("ad-cancel").textContent = busy ? "Cancel" : on ? "Done" : "Not now";
       $("ad-go").hidden = on && !need;
       $("ad-go").disabled = busy;
-      $("ad-go").textContent = on ? `Download the missing ${mb(need)}` : `Download ${mb(need)} and add`;
+      $("ad-go").textContent = on ? `Download the missing ${mb(need)}` : `Download free · ${mb(need)}`;
       if (addon.problem && !busy) { $("ad-error").hidden = false; $("ad-error").textContent = addon.problem; }
     };
     $("ad-progress").hidden = true; $("ad-error").hidden = true;

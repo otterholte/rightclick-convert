@@ -20,7 +20,7 @@ Image Tools
 
 Convert and Compress stay where they were, as their own top-level entries.
 
-### The AI tools are an add-on
+### The AI tools are a free add-on
 
 RightClick Convert on its own is the converter it always was, plus Resize and
 Remove Metadata (plain code, nothing to download). AI Upscale, Remove Background
@@ -30,10 +30,10 @@ and Restore Photo are an optional add-on. Until it is added the menu reads:
 Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
 ├─ Remove Metadata
-└─ Add AI Tools…
+└─ Add Free AI Tools…
 ```
 
-- **Add AI Tools…** opens a window that says what the add-on is and how big
+- **Add Free AI Tools…** opens a window that says the tools are free, what they are and how big
   (about 800 MB), lets the user choose where to keep it, downloads everything in
   one go with one progress bar, and then switches the tools on. The same window
   is in Settings, and it is what the Image Tools panel offers when an AI tool is
@@ -210,7 +210,7 @@ made of these parts.
 | Enhance Faces | 325 MB |
 | Remove Noise | 71 MB |
 | Repair Scratches | 144 MB |
-| Everything (what Add AI Tools downloads) | 800 MB |
+| Everything (what Add Free AI Tools downloads) | 800 MB |
 
 ## Hardware
 

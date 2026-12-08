@@ -101,7 +101,7 @@ Originals are never changed or overwritten. New files are named by their type, l
 
 ## Image tools
 
-Right-click one picture or a whole selection and choose **Image Tools**. **Resize** and **Remove Metadata** are there from the start. The three AI tools are an optional add-on: choose **Add AI Tools…** once and they join the menu.
+Right-click one picture or a whole selection and choose **Image Tools**. **Resize** and **Remove Metadata** are there from the start. The three AI tools are a **free** add-on: choose **Add Free AI Tools…** once and they join the menu.
 
 | Tool | What it does |
 | --- | --- |
@@ -115,7 +115,7 @@ Right-click one picture or a whole selection and choose **Image Tools**. **Resiz
 
 <img src="docs/img/restore.jpg" width="860" alt="An old scratched photo, the same photo with scratches repaired, and after Automatic Restoration">
 
-**Adding the AI tools.** RightClick Convert stays a small download without them. **Add AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 800 MB, into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
+**Adding the free AI tools.** They cost nothing, with no account and no limits; they are separate only so that RightClick Convert stays a small download for people who just want to convert and compress. **Add Free AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 800 MB, into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
 
 <sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-restored.jpg` and so on. Originals are never changed.</sub>
 
@@ -153,19 +153,19 @@ No. Everything happens on your own computer and it works with the internet switc
 <details>
 <summary><b>Do the AI image tools send my pictures anywhere?</b></summary>
 <br>
-No. The AI runs on your computer. The only thing ever downloaded is the AI tools themselves, once, when you choose <b>Add AI Tools</b>. Your pictures stay on your computer. For a computer with no internet at all, the folder of AI tools can be copied over on a USB stick and added in <b>Settings</b> → <b>Add from a folder</b>.
+No. The AI runs on your computer. The only thing ever downloaded is the AI tools themselves, once, when you choose <b>Add Free AI Tools</b>. Your pictures stay on your computer. For a computer with no internet at all, the folder of AI tools can be copied over on a USB stick and added in <b>Settings</b> → <b>Add from a folder</b>.
 </details>
 
 <details>
 <summary><b>Can I keep the AI tools on another drive?</b></summary>
 <br>
-Yes. When you add them, <b>Change…</b> lets you pick any folder, including an external drive, and <b>Settings</b> → <b>AI tools</b> → <b>Manage</b> can move them later. If that drive is not plugged in when you use an AI tool, RightClick Convert says so and waits for you; it does not download everything again. Convert, Compress, Resize and Remove Metadata never need that drive.
+Yes. When you add them, <b>Change…</b> lets you pick any folder, including an external drive, and <b>Settings</b> → <b>Free AI tools</b> → <b>Manage</b> can move them later. If that drive is not plugged in when you use an AI tool, RightClick Convert says so and waits for you; it does not download everything again. Convert, Compress, Resize and Remove Metadata never need that drive.
 </details>
 
 <details>
 <summary><b>How do I remove the AI tools?</b></summary>
 <br>
-<b>Settings</b> → <b>AI tools</b> → <b>Manage</b> → <b>Remove AI tools</b> deletes them and takes them out of the menu. Uninstalling RightClick Convert on Windows removes them too. On a Mac, remove them in Settings before dragging the app to the Trash.
+<b>Settings</b> → <b>Free AI tools</b> → <b>Manage</b> → <b>Remove AI tools</b> deletes them and takes them out of the menu. Uninstalling RightClick Convert on Windows removes them too. On a Mac, remove them in Settings before dragging the app to the Trash.
 </details>
 
 <details>

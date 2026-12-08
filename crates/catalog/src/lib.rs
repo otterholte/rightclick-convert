@@ -384,7 +384,7 @@ pub fn tool_actions() -> Vec<ToolAction> {
 }
 
 /// The menu entry that opens the window to add the AI tools.
-pub const ADD_AI_TOOLS: ToolAction = a("ai-tools", ToolGroup::Addon, "Add AI Tools\u{2026}", "Add AI Tools\u{2026}", true);
+pub const ADD_AI_TOOLS: ToolAction = a("ai-tools", ToolGroup::Addon, "Add Free AI Tools\u{2026}", "Add Free AI Tools\u{2026}", true);
 
 /// What the right-click menu lists. With the AI add-on: every tool. Without
 /// it: the tools that need nothing extra, and one entry to get the rest.

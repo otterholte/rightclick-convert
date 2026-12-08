@@ -94,7 +94,7 @@ if ($models) {
   foreach ($want in '--quick resize-50', '--quick upscale-4x', '--open --tool upscale', '--quick remove-bg', '--quick restore', '--quick restore-faces', '--quick strip-metadata') {
     Check ([bool]($commands | Where-Object { $_ -like "*$want*" })) "classic menu entry runs: $want"
   }
-  Check (-not ($commands | Where-Object { $_ -like '*ai-tools*' })) 'the "Add AI Tools" entry is gone once they are added'
+  Check (-not ($commands | Where-Object { $_ -like '*ai-tools*' })) 'the "Add Free AI Tools" entry is gone once they are added'
 }
 "  classic menu entries: $(@($commands).Count)"
 Check (-not (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.mp4\shell\RightClickConvertTools')) 'videos do not get the Image Tools menu'

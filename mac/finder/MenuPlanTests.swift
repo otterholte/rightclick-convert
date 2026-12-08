@@ -73,8 +73,8 @@ struct Tests {
         check(restore.first == "Automatic Restoration", "Restore Photo starts with Automatic Restoration")
         // Without the AI add-on: only the tools that need nothing extra, and a way to get the rest.
         let plain = submenu(MenuPlan.build(paths: ["/x/a.jpg", "/x/b.jpg"], isDirectory: noDirs, catalog: catalog, aiTools: false), "Image Tools")
-        check(titles(plain) == ["Resize Image >", "Remove Metadata", "---", "Add AI Tools\u{2026}"], "without the AI add-on: Resize, Remove Metadata and Add AI Tools")
-        check(plain.last == .item(title: "Add AI Tools\u{2026}", args: ["--open", "--tool", "ai-tools"]), "Add AI Tools opens the app's add-on window")
+        check(titles(plain) == ["Resize Image >", "Remove Metadata", "---", "Add Free AI Tools\u{2026}"], "without the AI add-on: Resize, Remove Metadata and Add Free AI Tools")
+        check(plain.last == .item(title: "Add Free AI Tools\u{2026}", args: ["--open", "--tool", "ai-tools"]), "Add Free AI Tools opens the app's add-on window")
         check(AddonState.isOn("on\n/Volumes/SSK/RightClick Convert AI tools\n") && AddonState.isOn("on") && AddonState.isOn("on\r\n"), "add-on state: on")
         check(!AddonState.isOn("") && !AddonState.isOn("off\n\n") && !AddonState.isOn("\non") && !AddonState.isOn("only"), "add-on state: anything else is off")
         check(AddonState.file(home: "/Users/me").path == "/Users/me/Library/Application Support/RightClick Convert/ai-tools.txt", "add-on state file is in the app's own folder")
