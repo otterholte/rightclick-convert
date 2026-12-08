@@ -34,7 +34,7 @@ Image Tools
 ```
 
 - **Add Free AI Tools…** opens a window that says the tools are free, what they are and how big
-  (about 1.8 GB), lets the user choose where to keep it, downloads everything in
+  (about 4.3 GB on Windows, 1.8 GB on a Mac), lets the user choose where to keep it, downloads everything in
   one go with one progress bar, and then switches the tools on. The same window
   is in Settings, and it is what the Image Tools panel offers when an AI tool is
   picked without the add-on.
@@ -86,6 +86,7 @@ Explorer / Finder menu ──► rightclick-convert --quick <tool> files…     
                          ├─ runtime.rs    ONNX Runtime: pick GPU or processor, fall back
                          ├─ tile.rs       cut big pictures into tiles sized to the memory budget
                          ├─ upscale.rs    Real-ESRGAN, Lanczos, resize
+                         ├─ seedvr.rs     4× High Quality: SeedVR2 through stable-diffusion.cpp
                          ├─ background.rs IS-Net / U²-Net, edge refinement, colour fill
                          ├─ faces.rs      YuNet detection, alignment, GFPGAN, blend back
                          ├─ restore.rs    noise, scratches, the automatic pipeline
@@ -187,7 +188,8 @@ photo.jpg` shows the decision without running it.
 | Tool | Model | Download | Why this one |
 | --- | --- | --- | --- |
 | Upscale 2× and 4× | Real-ESRGAN General v3 | 5 MB | 2 s for a 512-pixel picture on a processor alone, 200 MB of memory. The default. |
-| 4× High Quality | Real-ESRGAN x4plus | 64 MB | Visibly more texture; about 8 times slower. Opt-in. |
+| 4× High Quality (Windows with a graphics card) | SeedVR2 3B, Q4_K, run by stable-diffusion.cpp | 1.93 GB + 501 MB VAE + 33 MB engine | Real skin, fabric and foliage texture instead of the smooth "AI" look; closer to the real photo than Real-ESRGAN on 10 of the 12 test pictures. See below. |
+| 4× High Quality (elsewhere, or when the card cannot run SeedVR2) | Real-ESRGAN x4plus | 64 MB | Visibly more texture than Standard; about 8 times slower. |
 | Enhance Artwork | Real-ESRGAN Anime 6B | 17 MB | Clean lines on illustrations. |
 | No AI | Lanczos | none | Instant, exact; also used for the last step to a custom size. |
 | Remove Background | IS-Net general use | 170 MB | Clean edges at 1024 pixels in 1.3 s, 1.1 GB of memory. |
@@ -195,6 +197,51 @@ photo.jpg` shows the decision without running it.
 | Enhance Faces | YuNet + GFPGAN v1.4 | 0.2 + 325 MB | Conservative by default (blended at 80%); faces only, the rest of the picture is untouched. See the licensing note. |
 | Remove Noise | SCUNet | 71 MB | Needs no noise-level setting and holds up on real (camera, JPEG) noise. |
 | Repair Scratches | Old Photos detector + built-in fill | 144 MB | The detector finds the damage; the fill is the app's own code. |
+
+### 4× High Quality: SeedVR2
+
+Real-ESRGAN x4plus keeps edges but removes most fine texture in flat areas,
+which is what makes its results look smooth and slightly uncanny. SeedVR2
+(ByteDance, Apache-2.0) is a one-step diffusion model that puts plausible
+texture back. On 12 photos with a real high-resolution original (each shrunk
+to a quarter and saved as a JPEG, then enlarged 4×), the app's SeedVR2 was
+closer to the original than Real-ESRGAN x4plus on 10 of 12 by LPIPS (0.314
+against 0.363 on average; lower is closer), and it is the one Eli preferred by
+eye across the board. The Q4_K file was kept after comparing; a larger Q6_K
+(2.8 GB) can be tried with `RCC_SEEDVR2_DIT=path	oile.gguf`.
+
+- **Engine.** SeedVR2 is a 3-billion-parameter model with no workable ONNX
+  export, so it runs in [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)'s
+  `sd-cli.exe` (Vulkan build), which the add-on downloads and unpacks. The app
+  writes the picture to a private temporary folder, has `sd-cli` run
+  `seedvr2.dgl` on it, and reads the result back.
+- **Which card.** `sd-cli --list-devices`, first Vulkan device that is not
+  built into the processor (Intel UHD/Iris, AMD "Radeon Graphics"). With none,
+  or on a Mac, 4× High Quality uses Real-ESRGAN x4plus as before.
+  `RCC_SEEDVR2_DEVICE=Vulkan1` overrides the choice.
+- **Regions and tiles.** The model sees up to 1536 × 1536 output pixels in
+  one run of `sd-cli`; bigger pictures are split into overlapping regions
+  (128 pixels, blended), one run each. Inside a region, sd-cli encodes and
+  decodes in 512-pixel VAE tiles overlapping by a quarter. Measured on an RTX
+  3060 Laptop GPU (6 GB): a bigger region scores better because the model
+  sees more of the picture (LPIPS 0.42 for the test portrait in one piece,
+  0.50 in 640-pixel pieces); 2048 × 2048 spills out of video memory and the
+  model step alone takes minutes. Many regions in one `sd-cli` run made each
+  later one ten times slower, so each gets a fresh run (about two seconds to
+  start).
+- **The VAE uses direct convolution.** Left on "auto", sd.cpp times both
+  methods at start-up and sometimes picks im2col, which needs gigabytes of
+  scratch memory at these sizes and took 60 to 90 s per step instead of 1 to 2.
+- **When the card runs short.** If `sd-cli` reports running out of video
+  memory, or a region takes eight times longer than it should, the run stops
+  and starts again with smaller regions (1024, then 768). If it still fails,
+  the picture is done with Real-ESRGAN x4plus and the result says so.
+- **How long.** Measured on that card: 22 to 33 s for a 320-pixel picture
+  enlarged to about 1280 × 850, 1 to 2 minutes for 1280 × 1920, 89 s for
+  2560 × 1664 (four regions). Regions are shared out evenly so a picture just
+  over the limit is not done twice over. When a job is expected to take
+  45 s or more, the progress popup says so before it starts ("Large picture:
+  this may take about 7 minutes"), and it can be cancelled at any time.
 
 Rejected after measuring: BiRefNet (12 GB of memory), DRUNet (needs the noise
 level; worse on real noise), the full Old Photos pipeline (heavy, and only its
@@ -208,7 +255,7 @@ detector had clear enough terms).
 | Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
-The installers above hold no AI models: the add-on is one download of 1.8 GB,
+The installers above hold no AI models: the add-on is one download of 4.3 GB on Windows (1.8 GB on a Mac),
 made of these parts.
 
 | Part | Size |
@@ -219,7 +266,8 @@ made of these parts.
 | Remove Noise | 71 MB |
 | Repair Scratches | 144 MB |
 | Colorize Black & White | 935 MB |
-| Everything (what Add Free AI Tools downloads) | 1.8 GB |
+| 4× High Quality (SeedVR2, Windows only) | 2.46 GB (model 1.93 GB, VAE 501 MB, engine 33 MB) |
+| Everything (what Add Free AI Tools downloads) | 4.3 GB on Windows, 1.8 GB on a Mac |
 
 ## Hardware
 

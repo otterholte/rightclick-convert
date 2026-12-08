@@ -67,6 +67,18 @@ DDColor                        Apache 2.0. Copyright (c) 2023 Alibaba DAMO
                                Academy / Xiaoyang Kang and others.
                                https://github.com/piddnad/DDColor (weights:
                                ModelScope iic/cv_ddcolor_image-colorization)
+SeedVR2 3B (Windows only)      Apache 2.0. Copyright (c) 2025 ByteDance Ltd.
+                               https://github.com/ByteDance-Seed/SeedVR
+                               GGUF file: https://huggingface.co/moonbox-dev/SeedVR2-3B-GGUF
+                               VAE file: https://huggingface.co/Comfy-Org/SeedVR2
+stable-diffusion.cpp           MIT. Copyright (c) 2023 leejet. Runs SeedVR2.
+(Windows only, with ggml)      https://github.com/leejet/stable-diffusion.cpp
+                               ggml: MIT, Copyright (c) 2023-2026 The ggml authors.
+                               Downloaded with the AI tools as the project's own
+                               Windows Vulkan release, which also holds libwebp,
+                               libwebm (BSD 3-Clause) and BoringSSL (Apache 2.0,
+                               with older parts under ISC); their licence texts are in the
+                               same folder.
 
 The audit behind this list, including what was left out and why, is in
 docs/LICENSING.md.

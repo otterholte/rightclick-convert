@@ -96,6 +96,8 @@ Every file is fetched from a pinned address and checked against the SHA-256 in
 | SCUNet | Remove Noise | 71 MB | Apache-2.0 | DIV2K, Flickr2K, WED, BSD |
 | Old Photos scratch detector | Repair Scratches | 144 MB | MIT, see decision 3 | The authors' own labelled data |
 | DDColor (ModelScope) | Colorize Black & White | 935 MB | Apache-2.0 (code and weights) | ImageNet |
+| SeedVR2 3B, Q4_K GGUF (Windows) | Upscale 4× High Quality | 1.93 GB | Apache-2.0 (code and weights; GGUF by moonbox-dev, same licence) | Not published by ByteDance |
+| SeedVR2 VAE (Comfy-Org fp16 repack) | Upscale 4× High Quality | 501 MB | Apache-2.0 | Not published by ByteDance |
 
 Real-ESRGAN, GFPGAN, SCUNet, DDColor and the scratch detector are published by their authors
 as PyTorch checkpoints. `models/export/` converts them to ONNX: sources pinned by
@@ -112,6 +114,20 @@ licences for their weights knowing this; whether a dataset's terms bind a model
 trained on it is not settled law anywhere. This applies to effectively every
 open image model, and it is recorded here rather than resolved.
 
+### The SeedVR2 engine (stable-diffusion.cpp)
+
+4× High Quality on Windows runs SeedVR2 in **stable-diffusion.cpp** (`sd-cli.exe`
+and its ggml libraries, MIT, by leejet and contributors), the official Windows
+Vulkan build `master-1204-682da3a`, downloaded with the add-on from its GitHub
+release and checked against the SHA-256 in `models/manifest.json`. It is not
+linked into RightClick Convert: the app starts it as a separate program and
+exchanges picture files with it, so the GPL question in decision 2 does not
+arise (and MIT is GPL-compatible anyway). It reaches the graphics card through
+the Vulkan loader that comes with the card's driver; nothing from a GPU vendor
+is redistributed. The release zip also carries libwebp and libwebm (BSD-3-Clause)
+and BoringSSL (Apache-2.0, older parts ISC) with their licence files, which are unpacked
+next to the program.
+
 ## What was left out
 
 | Component | Why |
@@ -120,7 +136,7 @@ open image model, and it is recorded here rather than resolved.
 | BiRefNet | MIT, but measured at 12 GB of memory for one picture, far over the 8 GB target. |
 | CodeFormer | Non-commercial licence (S-Lab). |
 | Old Photos restoration networks | Only the scratch detector is needed; see decision 3. |
-| NCNN, Real-ESRGAN-ncnn-vulkan | Licences are fine (BSD-3-Clause, MIT). Left out on engineering grounds: a second runtime for one model family, when ONNX Runtime already covers every model on every platform. |
+| NCNN, Real-ESRGAN-ncnn-vulkan | Licences are fine (BSD-3-Clause, MIT). Left out on engineering grounds: a second runtime for one model family, when ONNX Runtime already covers it. (SeedVR2 did get a second runtime, see below: it is a 3-billion-parameter diffusion model with no workable ONNX export, and nothing else came close on real photos.) |
 | DRUNet | MIT (KAIR), converted and measured, but it needs to be told the noise level and did worse than SCUNet on real noise (`docs/BENCHMARKS.md`). |
 | `Microsoft.AI.DirectML` redistributable | See decision 2. |
 | Any Python, PyTorch or CUDA runtime | Not needed by users; PyTorch is used only by the export scripts. |
