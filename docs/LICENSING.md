@@ -4,36 +4,17 @@ What the image tools are built from, under which terms, and what was left out an
 Checked on 2026-12-08 against each project's own `LICENSE` and `README` files, not
 against summaries of them.
 
-This is an engineering audit, not legal advice. Three points need a decision from
+This is an engineering audit, not legal advice. Three points needed a decision from
 the project owner; they are listed first.
 
 ## Decisions for the project owner
 
-### 1. GFPGAN (Enhance Faces): declared Apache-2.0, but with non-commercial ancestry
+### 1. GFPGAN (Enhance Faces): dropped
 
-Tencent ARC releases GFPGAN, code and weights, under Apache-2.0, and that is the
-licence the app records for it. Two things sit underneath that declaration:
-
-- GFPGAN's own `LICENSE` file lists StyleGAN2 under the **Nvidia Source Code License
-  ("non-commercially" means "for research or evaluation purposes only")** and DFDNet
-  under **CC BY-NC-SA 4.0** as third-party components. The app uses the "clean"
-  architecture, which is the version rewritten without Nvidia's custom operators,
-  and no Nvidia or DFDNet code is shipped. The weights, however, were trained
-  starting from a pretrained StyleGAN2 generator.
-- The training data is FFHQ, which Nvidia publishes under CC BY-NC-SA 4.0.
-
-Whether those terms reach a model trained from them is unsettled, and almost every
-open-source face restorer is in the same position (CodeFormer is explicitly
-non-commercial; GPEN and RestoreFormer were also trained on FFHQ). The brief says to
-avoid "ambiguous redistribution terms", and this is the one shipped model that could
-be read that way.
-
-What was done: GFPGAN is **not in the installer**. It is a separate download the
-first time Enhance Faces is used, it can be removed in Settings, and dropping it
-entirely means deleting its entry in `models/manifest.json` and adding
-`restore-faces` to `TOOLS_UNAVAILABLE` in `crates/catalog/src/lib.rs`; Automatic
-Restoration skips any stage whose model is not in the manifest. Keep it if the Apache-2.0 declaration is
-enough for you; drop it if you want no ambiguity at all.
+GFPGAN's weights were declared Apache-2.0 but trained from Nvidia's
+non-commercial StyleGAN2 and the CC BY-NC-SA FFHQ faces. Enhance Faces was
+dropped on 2026-12-08, mainly because it invented faces on real photos, which
+also removes that question. Nothing from GFPGAN is downloaded or shipped.
 
 ### 2. DirectML: the redistributable DLL does not mix with the GPL
 
@@ -66,7 +47,7 @@ sentence describes how the project is maintained, not its licence, but the
 repository is archived, so nobody can be asked to clarify. Only the detection
 network is used (150 MB); the repair itself is the app's own code. The rest of that
 project (its restoration networks, and the face model it depends on) is not used.
-Like GFPGAN, it is a separate download and can be dropped by removing its manifest
+It is a separate download and can be dropped by removing its manifest
 entry and adding `restore-scratches` to `TOOLS_UNAVAILABLE`.
 
 ## What is shipped
@@ -88,18 +69,17 @@ Every file is fetched from a pinned address and checked against the SHA-256 in
 | Model | Used for | Size | Code and weights | Trained on |
 | --- | --- | --- | --- | --- |
 | Real-ESRGAN General v3 | Upscale 2× and 4× | 5 MB | BSD-3-Clause | DIV2K, Flickr2K, OST |
-| Real-ESRGAN x4plus | Upscale 4× High Quality | 64 MB | BSD-3-Clause | DIV2K, Flickr2K, OST |
+| Real-ESRGAN x4plus | Upscale | 64 MB | BSD-3-Clause | DIV2K, Flickr2K, OST |
 | Real-ESRGAN Anime 6B | Enhance Artwork | 17 MB | BSD-3-Clause | Illustration data |
 | IS-Net general use | Remove Background | 170 MB | Apache-2.0 (DIS) | DIS5K |
 | U²-Net small | Remove Background, small model | 4 MB | Apache-2.0 | DUTS |
-| GFPGAN v1.4 | Enhance Faces | 325 MB | Apache-2.0, see decision 1 | FFHQ |
 | SCUNet | Remove Noise | 71 MB | Apache-2.0 | DIV2K, Flickr2K, WED, BSD |
 | Old Photos scratch detector | Repair Scratches | 144 MB | MIT, see decision 3 | The authors' own labelled data |
 | DDColor (ModelScope) | Colorize Black & White | 935 MB | Apache-2.0 (code and weights) | ImageNet |
-| SeedVR2 3B, Q4_K GGUF (Windows) | Upscale 4× High Quality | 1.93 GB | Apache-2.0 (code and weights; GGUF by moonbox-dev, same licence) | Not published by ByteDance |
-| SeedVR2 VAE (Comfy-Org fp16 repack) | Upscale 4× High Quality | 501 MB | Apache-2.0 | Not published by ByteDance |
+| SeedVR2 3B, Q4_K GGUF (Windows) | Upscale | 1.93 GB | Apache-2.0 (code and weights; GGUF by moonbox-dev, same licence) | Not published by ByteDance |
+| SeedVR2 VAE (Comfy-Org fp16 repack) | Upscale | 501 MB | Apache-2.0 | Not published by ByteDance |
 
-Real-ESRGAN, GFPGAN, SCUNet, DDColor and the scratch detector are published by their authors
+Real-ESRGAN, SCUNet, DDColor and the scratch detector are published by their authors
 as PyTorch checkpoints. `models/export/` converts them to ONNX: sources pinned by
 URL and SHA-256, checkpoints loaded with `weights_only=True` so no code inside them
 runs, and each result checked numerically against PyTorch. The conversion changes
@@ -116,7 +96,7 @@ open image model, and it is recorded here rather than resolved.
 
 ### The SeedVR2 engine (stable-diffusion.cpp)
 
-4× High Quality on Windows runs SeedVR2 in **stable-diffusion.cpp** (`sd-cli.exe`
+Upscale on Windows runs SeedVR2 in **stable-diffusion.cpp** (`sd-cli.exe`
 and its ggml libraries, MIT, by leejet and contributors), the official Windows
 Vulkan build `master-1204-682da3a`, downloaded with the add-on from its GitHub
 release and checked against the SHA-256 in `models/manifest.json`. It is not

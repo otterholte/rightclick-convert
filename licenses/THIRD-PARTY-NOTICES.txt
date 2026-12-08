@@ -55,8 +55,6 @@ IS-Net general use             Apache 2.0. Xuebin Qin and others, "Highly
 U2-Net small (u2netp)          Apache 2.0. Xuebin Qin and others.
                                https://github.com/xuebinqin/U-2-Net
                                ONNX file from https://github.com/danielgatis/rembg (MIT)
-GFPGAN v1.4                    Apache 2.0. Copyright (c) 2021 Tencent (THL A29
-                               Limited). https://github.com/TencentARC/GFPGAN
 SCUNet                         Apache 2.0. Kai Zhang and others.
                                https://github.com/cszn/SCUNet (weights from
                                https://github.com/cszn/KAIR, MIT)

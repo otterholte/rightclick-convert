@@ -12,9 +12,9 @@ Right-click one or more pictures:
 ```
 Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
-├─ AI Upscale        2× Fast · 4× Standard · 4× High Quality · Enhance Artwork · Custom Resolution…
+├─ AI Upscale        Upscale · Enhance Artwork · Custom Resolution…
 ├─ Remove Background
-├─ Restore Photo     Enhance Faces · Remove Noise · Repair Scratches · Colorize Black & White
+├─ Restore Photo     Remove Noise · Repair Scratches · Colorize Black & White
 └─ Remove Metadata
 ```
 
@@ -34,7 +34,7 @@ Image Tools
 ```
 
 - **Add Free AI Tools…** opens a window that says the tools are free, what they are and how big
-  (about 4.3 GB on Windows, 1.8 GB on a Mac), lets the user choose where to keep it, downloads everything in
+  (about 3.9 GB on a Windows PC with a graphics card, 1.5 GB on other PCs and on a Mac), lets the user choose where to keep it, downloads everything in
   one go with one progress bar, and then switches the tools on. The same window
   is in Settings, and it is what the Image Tools panel offers when an AI tool is
   picked without the add-on.
@@ -86,9 +86,9 @@ Explorer / Finder menu ──► rightclick-convert --quick <tool> files…     
                          ├─ runtime.rs    ONNX Runtime: pick GPU or processor, fall back
                          ├─ tile.rs       cut big pictures into tiles sized to the memory budget
                          ├─ upscale.rs    Real-ESRGAN, Lanczos, resize
-                         ├─ seedvr.rs     4× High Quality: SeedVR2 through stable-diffusion.cpp
+                         ├─ seedvr.rs     Upscale: SeedVR2 through stable-diffusion.cpp
                          ├─ background.rs IS-Net / U²-Net, edge refinement, colour fill
-                         ├─ faces.rs      YuNet detection, alignment, GFPGAN, blend back
+                         ├─ faces.rs      YuNet face detection (GFPGAN restoration, no longer shipped)
                          ├─ restore.rs    noise, scratches, the automatic pipeline
                          ├─ analyze.rs    noise, blur and black-and-white measurements
                          └─ metadata.rs   lossless metadata removal
@@ -187,18 +187,19 @@ photo.jpg` shows the decision without running it.
 
 | Tool | Model | Download | Why this one |
 | --- | --- | --- | --- |
-| Upscale 2× and 4× | Real-ESRGAN General v3 | 5 MB | 2 s for a 512-pixel picture on a processor alone, 200 MB of memory. The default. |
-| 4× High Quality (Windows with a graphics card) | SeedVR2 3B, Q4_K, run by stable-diffusion.cpp | 1.93 GB + 501 MB VAE + 33 MB engine | Real skin, fabric and foliage texture instead of the smooth "AI" look; closer to the real photo than Real-ESRGAN on 10 of the 12 test pictures. See below. |
-| 4× High Quality (elsewhere, or when the card cannot run SeedVR2) | Real-ESRGAN x4plus | 64 MB | Visibly more texture than Standard; about 8 times slower. |
+| Upscale (Windows with a graphics card) | SeedVR2 3B, Q4_K, run by stable-diffusion.cpp | 1.93 GB + 501 MB VAE + 33 MB engine | Real skin, fabric and foliage texture instead of the smooth "AI" look; closer to the real photo than Real-ESRGAN on 10 of the 12 test pictures. See below. |
+| Upscale (elsewhere, or when the card cannot run SeedVR2) | Real-ESRGAN x4plus | 64 MB | Visibly more texture than General v3; about 8 times slower. |
+| Custom Resolution, "Quick" in the window | Real-ESRGAN General v3 | 5 MB | 2 s for a 512-pixel picture on a processor alone, 200 MB of memory. (2× Fast and 4× Standard left the menu on 2026-12-08: Upscale replaced them.) |
 | Enhance Artwork | Real-ESRGAN Anime 6B | 17 MB | Clean lines on illustrations. |
 | No AI | Lanczos | none | Instant, exact; also used for the last step to a custom size. |
 | Remove Background | IS-Net general use | 170 MB | Clean edges at 1024 pixels in 1.3 s, 1.1 GB of memory. |
 | Remove Background, small model | U²-Net small | 4 MB | For weak computers: 0.4 s, 320 MB; rougher edges. |
-| Enhance Faces | YuNet + GFPGAN v1.4 | 0.2 + 325 MB | Conservative by default (blended at 80%); faces only, the rest of the picture is untouched. See the licensing note. |
 | Remove Noise | SCUNet | 71 MB | Needs no noise-level setting and holds up on real (camera, JPEG) noise. |
 | Repair Scratches | Old Photos detector + built-in fill | 144 MB | The detector finds the damage; the fill is the app's own code. |
 
-### 4× High Quality: SeedVR2
+### Upscale: SeedVR2
+
+The menu entry is **Upscale** (`--quick upscale-4x-hq`); it enlarges 4×.
 
 Real-ESRGAN x4plus keeps edges but removes most fine texture in flat areas,
 which is what makes its results look smooth and slightly uncanny. SeedVR2
@@ -208,7 +209,7 @@ to a quarter and saved as a JPEG, then enlarged 4×), the app's SeedVR2 was
 closer to the original than Real-ESRGAN x4plus on 10 of 12 by LPIPS (0.314
 against 0.363 on average; lower is closer), and it is the one Eli preferred by
 eye across the board. The Q4_K file was kept after comparing; a larger Q6_K
-(2.8 GB) can be tried with `RCC_SEEDVR2_DIT=path	oile.gguf`.
+(2.8 GB) can be tried with `RCC_SEEDVR2_DIT=C:\path\to\file.gguf`.
 
 - **Engine.** SeedVR2 is a 3-billion-parameter model with no workable ONNX
   export, so it runs in [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)'s
@@ -217,7 +218,9 @@ eye across the board. The Q4_K file was kept after comparing; a larger Q6_K
   `seedvr2.dgl` on it, and reads the result back.
 - **Which card.** `sd-cli --list-devices`, first Vulkan device that is not
   built into the processor (Intel UHD/Iris, AMD "Radeon Graphics"). With none,
-  or on a Mac, 4× High Quality uses Real-ESRGAN x4plus as before.
+  or on a Mac, Upscale uses Real-ESRGAN x4plus instead. A PC whose Windows
+  lists no graphics card of its own does not download SeedVR2 at all
+  (`"gpu": true` in the manifest).
   `RCC_SEEDVR2_DEVICE=Vulkan1` overrides the choice.
 - **Regions and tiles.** The model sees up to 1536 × 1536 output pixels in
   one run of `sd-cli`; bigger pictures are split into overlapping regions
@@ -255,19 +258,18 @@ detector had clear enough terms).
 | Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
-The installers above hold no AI models: the add-on is one download of 4.3 GB on Windows (1.8 GB on a Mac),
+The installers above hold no AI models: the add-on is one download of 3.9 GB on a Windows PC with a graphics card (1.5 GB elsewhere),
 made of these parts.
 
 | Part | Size |
 | --- | --- |
-| Upscale 2× / 4× | 5 MB |
+| Custom Resolution (Quick) | 5 MB |
 | Remove Background | 170 MB (or 4 MB with the small model) |
-| Enhance Faces | 325 MB |
 | Remove Noise | 71 MB |
 | Repair Scratches | 144 MB |
 | Colorize Black & White | 935 MB |
-| 4× High Quality (SeedVR2, Windows only) | 2.46 GB (model 1.93 GB, VAE 501 MB, engine 33 MB) |
-| Everything (what Add Free AI Tools downloads) | 4.3 GB on Windows, 1.8 GB on a Mac |
+| Upscale (SeedVR2, Windows with a graphics card) | 2.46 GB (model 1.93 GB, VAE 501 MB, engine 33 MB) |
+| Everything (what Add Free AI Tools downloads) | 3.9 GB on Windows with a graphics card, 1.5 GB elsewhere |
 
 ## Hardware
 
@@ -292,10 +294,10 @@ that leaves open.
 | 1 | Convert and Compress kept, Image Tools added beside them | Done |
 | 1 | Native menus (Windows 11, classic, Finder) | Done; the Windows and Mac builds and menu logic are checked on the build machines, Explorer and Finder themselves need a look on a real desktop |
 | 1 | Resize | Done |
-| 1 | AI Upscale (Fast, Standard, High Quality, Artwork, Custom, No AI) | Done |
+| 1 | AI Upscale (Upscale, Artwork, Custom, No AI) | Done |
 | 1 | Remove Background (transparent PNG, edge refinement, colour fill) | Done |
 | 1 | Batch processing | Done |
-| 2 | Enhance Faces | Done |
+| 2 | Enhance Faces | **Removed** 2026-12-08: GFPGAN invented faces on real photos (and its licence was the least clear). |
 | 2 | Remove Noise (Light, Standard, Strong) | Done |
 | 2 | Remove Blur | **Not shipped**: the NAFNet weights could not be fetched (Google Drive). Hidden from the menus. |
 | 2 | Hardware selection, memory limit, fallback | Done; untested on real graphics cards |
