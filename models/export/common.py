@@ -108,8 +108,11 @@ def export(model, example, out_name: str, dynamic_hw=True, input_names=("input",
     got = sess.run(None, {n: a.numpy() for n, a in zip(input_names, args)})[0]
     want = (want[0] if isinstance(want, (tuple, list)) else want).numpy()
     err = float(np.abs(got - want).max())
-    print(f"{out_name}: {path.stat().st_size / 1e6:.1f} MB, max |onnx - torch| = {err:.2e}", flush=True)
-    if not err < 2e-3:
+    # Rounding differs a little between processors; judge it against the
+    # size of the output (DDColor's colour channels run to about 100).
+    limit = 2e-3 * max(1.0, float(np.abs(want).max()))
+    print(f"{out_name}: {path.stat().st_size / 1e6:.1f} MB, max |onnx - torch| = {err:.2e} (limit {limit:.1e})", flush=True)
+    if not err < limit:
         sys.exit(f"{out_name}: ONNX output differs from PyTorch")
     return path
 
