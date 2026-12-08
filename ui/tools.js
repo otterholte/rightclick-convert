@@ -19,16 +19,17 @@ const Tools = (() => {
     { id: "restore", label: "Automatic", hint: "Looks at each photo and applies only what it needs." },
     { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle. Large photos take minutes without a graphics card." },
     { id: "scratches", label: "Repair Scratches", hint: "Fills scratches, dust and tears on old prints." },
+    { id: "colorize", label: "Colorize Black & White", hint: "Adds natural colour to black-and-white photos." },
   ];
   const s = {
     kind: "upscale",
     resizeMode: "percent", percent: 50, width: 1920, height: 1920,
     upModel: "quality", upSize: "4", upW: "", upH: "",
     bg: "transparent", bgColour: "#ffffff", small: false,
-    restore: "restore", strength: "standard",
+    restore: "denoise", strength: "standard",
     format: "",
     exts: new Set(["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "gif"]),
-    available: new Set(["restore", "faces", "denoise", "scratches"]),
+    available: new Set(["restore", "faces", "denoise", "scratches", "colorize"]),
   };
   // The AI add-on: Upscale, Remove Background and Restore Photo are only
   // there once the user has added them (one download, to a folder they pick).
@@ -150,10 +151,11 @@ const Tools = (() => {
     }
     if (s.kind === "restore") {
       const items = RESTORE.filter((r) => s.available.has(r.id));
-      if (!items.some((r) => r.id === s.restore)) s.restore = "restore";
-      const grid = el("div", { class: "tool-list two", role: "group", "aria-label": "Restoration" });
+      // Only what the menu offers too (Automatic is no longer one of them).
+      if (!items.some((r) => r.id === s.restore)) s.restore = items[0]?.id || "denoise";
+      const grid = el("div", { class: "tool-list", role: "group", "aria-label": "Restoration" });
       for (const r of items) grid.append(el("button", { class: "chip", type: "button", "aria-pressed": String(r.id === s.restore), onclick: () => change((v) => (s.restore = v))(r.id) }, r.label));
-      pane.append(el("div", { class: "group" }, el("h3", {}, "What to fix"), grid, el("p", { class: "hint" }, items.find((r) => r.id === s.restore).hint)));
+      pane.append(el("div", { class: "group" }, el("h3", {}, "What to fix"), grid, el("p", { class: "hint" }, items.find((r) => r.id === s.restore)?.hint || "")));
       if (s.restore === "denoise" || s.restore === "faces") {
         pane.append(el("div", { class: "group" }, el("h3", {}, "Strength"),
           seg([{ id: "light", label: "Light" }, { id: "standard", label: "Standard" }, { id: "strong", label: "Strong" }], s.strength, change((v) => (s.strength = v))),
@@ -407,7 +409,7 @@ const Tools = (() => {
       const cat = await B.toolCatalog();
       s.exts = new Set(cat.exts);
       const ids = new Set(cat.actions.map((a) => a.id));
-      s.available = new Set(["restore", "faces", "denoise", "scratches"].filter((r) => ids.has(r === "restore" ? "restore" : "restore-" + r)));
+      s.available = new Set(["restore", "faces", "denoise", "scratches", "colorize"].filter((r) => ids.has(r === "restore" ? "restore" : "restore-" + r)));
     } catch {}
     await refreshAddon();
     // Someone new to the tools starts on one that works straight away.
