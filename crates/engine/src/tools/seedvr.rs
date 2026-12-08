@@ -179,6 +179,18 @@ struct Tile {
     oh: u32,
 }
 
+/// The length of the pieces a side of `size` is cut into: as few pieces as
+/// fit within `side`, shared out evenly, so a picture just over the limit
+/// is not done as two nearly whole overlapping regions.
+fn piece(size: u32, side: u32) -> u32 {
+    if size <= side {
+        return size;
+    }
+    let n = ((size - OVERLAP) as f64 / (side - OVERLAP) as f64).ceil() as u32;
+    let even = (size + (n - 1) * OVERLAP).div_ceil(n);
+    (even.div_ceil(16) * 16).min(side)
+}
+
 /// Start positions along one side of `size` for pieces of `piece` that
 /// overlap by at least `OVERLAP`.
 fn starts(size: u32, piece: u32) -> Vec<u32> {
@@ -193,8 +205,8 @@ fn starts(size: u32, piece: u32) -> Vec<u32> {
 /// The tiles for an output of `nw` x `nh`, in output pixels only; see
 /// `tiles` for the input side. Tiles of at most `side` x `side`.
 fn plan(nw: u32, nh: u32, side: u32) -> Vec<(u32, u32, u32, u32)> {
-    let tw = side.min(nw);
-    let th = side.min(nh);
+    let tw = piece(nw, side);
+    let th = piece(nh, side);
     let mut out = Vec::new();
     for y in starts(nh, th) {
         for x in starts(nw, tw) {
@@ -560,6 +572,10 @@ mod tests {
         }
         assert_eq!(tiles(150, 150, 600, 600, 640).len(), 1);
         assert_eq!(tiles(256, 256, 1024, 1024, 640).len(), 4);
+        // Shared out evenly rather than two whole regions overlapping.
+        let p = plan(2560, 1664, 1536);
+        assert_eq!(p.len(), 4);
+        assert!(p.iter().all(|t| t.2 <= 1360 && t.3 <= 912), "{p:?}");
     }
 
     #[test]
