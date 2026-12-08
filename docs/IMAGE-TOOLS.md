@@ -20,6 +20,43 @@ Image Tools
 
 Convert and Compress stay where they were, as their own top-level entries.
 
+### The AI tools are an add-on
+
+RightClick Convert on its own is the converter it always was, plus Resize and
+Remove Metadata (plain code, nothing to download). AI Upscale, Remove Background
+and Restore Photo are an optional add-on. Until it is added the menu reads:
+
+```
+Image Tools
+├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
+├─ Remove Metadata
+└─ Add AI Tools…
+```
+
+- **Add AI Tools…** opens a window that says what the add-on is and how big
+  (about 800 MB), lets the user choose where to keep it, downloads everything in
+  one go with one progress bar, and then switches the tools on. The same window
+  is in Settings, and it is what the Image Tools panel offers when an AI tool is
+  picked without the add-on.
+- **Where it is kept** is the user's choice: the usual per-user folder, or any
+  other folder, including another drive. A folder named `RightClick Convert AI
+  tools` is made inside what they pick. Settings can **move** it later (files
+  already downloaded move along; nothing is downloaded twice) or **remove** it.
+- **A drive that is not connected**: the tool says "The AI tools are kept in …,
+  which can't be found right now. If that is on an external drive, connect it
+  and try again." Nothing is downloaded to a second place behind the user's
+  back.
+- **State**: `ai-tools.txt` in the app's data folder, two lines (`on` or `off`,
+  then the folder). The app, the Windows 11 menu and the Finder menu all read it,
+  so the menu changes the moment the add-on is added or removed; the classic
+  Windows menu is rewritten at that moment. The Finder extension is sandboxed and
+  has one read-only exception for that folder.
+- **Uninstalling** on Windows removes the models from a chosen folder too and
+  leaves anything else in that folder alone.
+- From the command line: `rcc-cli --ai-tools status | add [--folder DIR] |
+  move DIR | use DIR | remove`. `use` points at a folder that already holds the
+  models (copied from another computer) without downloading anything.
+
 - **Windows 11 menu**: Image Tools is one flyout with every action in a flat list
   (that menu allows one level only). The classic menu (**Show more options**,
   and Windows 10) and Finder show the grouped form above.
@@ -32,8 +69,8 @@ Convert and Compress stay where they were, as their own top-level entries.
   `photo-no-metadata.jpg`. The original is never changed, and an existing result
   is never replaced (`photo-resized (2).jpg`). The names use a dash, like the
   existing `photo-compressed.jpg`, rather than the underscore in the brief.
-- Everything runs on the computer. The only network use is downloading a model the
-  first time a tool needs it, after asking, from a pinned address with a checksum.
+- Everything runs on the computer. The only network use is downloading the AI
+  tools when the user adds them, from pinned addresses with checksums.
 
 ## Architecture
 
@@ -127,9 +164,11 @@ photo.jpg` shows the decision without running it.
   away if it does not match. Files live in the user's own folder
   (`%LOCALAPPDATA%\RightClick Convert\models`, `~/Library/Application
   Support/RightClick Convert/models`); no administrator rights.
-- Settings lists every model with its size and licence, with Download and Remove
-  for each. The first use of a tool asks before downloading and shows the size
+- Adding the AI tools downloads every model at once. Settings also lists each
+  model with its size and licence, with Download and Remove for each; a tool
+  whose model was removed asks before downloading it again and shows the size
   (this can be turned off).
+- Files live in the folder chosen when the add-on was added (see above).
 - **Offline**: `models/export/build.py` (or the Models workflow's artifact)
   produces a folder with every model; Settings > Import models, or `rcc-cli
   --models import FOLDER`, installs them with the same checksum check. After that
@@ -161,15 +200,17 @@ detector had clear enough terms).
 | Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
-| First use of… | Downloads |
+The installers above hold no AI models: the add-on is one download of 800 MB,
+made of these parts.
+
+| Part | Size |
 | --- | --- |
 | Upscale 2× / 4× | 5 MB |
 | Remove Background | 170 MB (or 4 MB with the small model) |
 | Enhance Faces | 325 MB |
 | Remove Noise | 71 MB |
 | Repair Scratches | 144 MB |
-| Automatic Restoration | only the stages the photo needs: 5 to 545 MB |
-| Everything (the offline package) | 800 MB |
+| Everything (what Add AI Tools downloads) | 800 MB |
 
 ## Hardware
 

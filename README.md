@@ -101,7 +101,7 @@ Originals are never changed or overwritten. New files are named by their type, l
 
 ## Image tools
 
-Right-click one picture or a whole selection and choose **Image Tools**:
+Right-click one picture or a whole selection and choose **Image Tools**. **Resize** and **Remove Metadata** are there from the start. The three AI tools are an optional add-on: choose **Add AI Tools…** once and they join the menu.
 
 | Tool | What it does |
 | --- | --- |
@@ -115,7 +115,7 @@ Right-click one picture or a whole selection and choose **Image Tools**:
 
 <img src="docs/img/restore.jpg" width="860" alt="An old scratched photo, the same photo with scratches repaired, and after Automatic Restoration">
 
-The AI runs **on your own computer**: on the graphics card when there is one, on the processor otherwise. The first time you use a tool it asks to download what it needs (from 5 MB for Upscale to 325 MB for Enhance Faces), once. After that it works with the internet switched off, and your pictures are never uploaded. Downloads can be seen and removed in **Settings**.
+**Adding the AI tools.** RightClick Convert stays a small download without them. **Add AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 800 MB, into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
 
 <sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-restored.jpg` and so on. Originals are never changed.</sub>
 
@@ -153,7 +153,19 @@ No. Everything happens on your own computer and it works with the internet switc
 <details>
 <summary><b>Do the AI image tools send my pictures anywhere?</b></summary>
 <br>
-No. The AI runs on your computer. The only thing downloaded is the AI model itself, the first time you use a tool, and it asks first. Your pictures stay on your computer. For a computer with no internet at all, the models can be copied over on a USB stick and added in <b>Settings</b> → <b>Import models</b>.
+No. The AI runs on your computer. The only thing ever downloaded is the AI tools themselves, once, when you choose <b>Add AI Tools</b>. Your pictures stay on your computer. For a computer with no internet at all, the folder of AI tools can be copied over on a USB stick and added in <b>Settings</b> → <b>Add from a folder</b>.
+</details>
+
+<details>
+<summary><b>Can I keep the AI tools on another drive?</b></summary>
+<br>
+Yes. When you add them, <b>Change…</b> lets you pick any folder, including an external drive, and <b>Settings</b> → <b>AI tools</b> → <b>Manage</b> can move them later. If that drive is not plugged in when you use an AI tool, RightClick Convert says so and waits for you; it does not download everything again. Convert, Compress, Resize and Remove Metadata never need that drive.
+</details>
+
+<details>
+<summary><b>How do I remove the AI tools?</b></summary>
+<br>
+<b>Settings</b> → <b>AI tools</b> → <b>Manage</b> → <b>Remove AI tools</b> deletes them and takes them out of the menu. Uninstalling RightClick Convert on Windows removes them too. On a Mac, remove them in Settings before dragging the app to the Trash.
 </details>
 
 <details>
@@ -239,7 +251,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1          # build + 
 
 The installer puts the app in `%LOCALAPPDATA%\Programs\RightClick Convert` (no administrator rights) and opens a welcome screen with three choices: right-click menu, desktop shortcut, and how converted files are named.
 
-The image tool tests use whichever AI models are installed and report the rest as skipped. `target\release\rcc-cli --models install all` downloads them all (800 MB), or build them yourself as described in [`models/README.md`](models/README.md).
+The image tool tests use whichever AI models are installed and report the rest as skipped. `target\release\rcc-cli --ai-tools add` downloads them all (800 MB; `--folder D:\somewhere` to choose where), or build them yourself as described in [`models/README.md`](models/README.md).
 
 The Mac version is built with `mac/fetch_tools.sh` and `mac/build.sh` on a Mac with Xcode's command-line tools and Rust, which gives `dist/mac/RightClick-Convert-mac.dmg`.
 

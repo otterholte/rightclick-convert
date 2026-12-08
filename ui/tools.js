@@ -345,6 +345,7 @@ const Tools = (() => {
   async function renderModels() {
     const box = $("models");
     if (!box) return;
+    refreshAddon();
     const { models, engine } = await B.modelsStatus();
     const used = models.filter((m) => m.installed && !m.bundled).reduce((a, m) => a + m.bytes, 0);
     box.replaceChildren();
