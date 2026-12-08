@@ -32,7 +32,7 @@ def main():
                     up_mode="upsample", with_tanh=False, sync_bn=False, antialiasing=True)
     net.load_state_dict(load_weights("oldphotos-scratch-detection.pt", "model_state"), strict=True)
     torch.manual_seed(0)
-    export(Wrapper(net), torch.rand(1, 1, 256, 320) * 2 - 1, "oldphoto-scratch-detector.onnx")
+    export(Wrapper(net), torch.rand(1, 1, 256, 320) * 2 - 1, "oldphoto-scratch-detector.onnx", fold=False)
 
 
 if __name__ == "__main__":

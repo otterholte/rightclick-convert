@@ -75,8 +75,14 @@ def load_weights(name: str, key=None):
     return ckpt
 
 
-def export(model, example, out_name: str, dynamic_hw=True, input_names=("input",), output_names=("output",), dynamic=None):
-    """Write `out_name` and check that ONNX Runtime reproduces PyTorch."""
+def export(model, example, out_name: str, dynamic_hw=True, input_names=("input",), output_names=("output",), dynamic=None, fold=True):
+    """Write `out_name` and check that ONNX Runtime reproduces PyTorch.
+
+    `fold=False` keeps batch normalisation as its own step instead of folding
+    it into the convolution before it. Folding is arithmetic done at export
+    time, and its last bits depend on the processor doing it; without it the
+    file comes out the same, byte for byte, on any computer. (ONNX Runtime
+    folds it anyway when it loads the model.)"""
     import numpy as np, onnx, onnxruntime as ort, torch
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / out_name
@@ -86,7 +92,8 @@ def export(model, example, out_name: str, dynamic_hw=True, input_names=("input",
         dynamic = {n: {0: "batch", 2: "height", 3: "width"} for n in (*input_names, *output_names)} if dynamic_hw else None
     with torch.no_grad():
         torch.onnx.export(model, args, str(path), opset_version=OPSET, input_names=list(input_names),
-                          output_names=list(output_names), dynamic_axes=dynamic, do_constant_folding=True, dynamo=False)
+                          output_names=list(output_names), dynamic_axes=dynamic, do_constant_folding=fold, dynamo=False,
+                          training=torch.onnx.TrainingMode.EVAL if fold else torch.onnx.TrainingMode.PRESERVE)
         want = model(*args)
     m = onnx.load(str(path))
     onnx.checker.check_model(str(path))

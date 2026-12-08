@@ -90,8 +90,8 @@
       "name": "Old photo scratch detector",
       "use": "Finds scratches, creases and tears",
       "file": "oldphoto-scratch-detector.onnx",
-      "bytes": 150609528,
-      "sha256": "eed37a9ed20a37cd441d964b477f70d5a292af2a508e92d3da8d35aa0d1df952",
+      "bytes": 150763256,
+      "sha256": "9415c00f6ae3b5a76118faf1d68948cf7976fcc41e31f9d601bb344ece7a75e1",
       "license": "MIT",
       "source": "https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life"
     }

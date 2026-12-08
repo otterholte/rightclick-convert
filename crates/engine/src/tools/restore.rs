@@ -73,7 +73,7 @@ pub fn plan(px: &Pixels, t: &ToolOptions) -> Plan {
     let mut stages = Vec::new();
     // Scratch detection was trained on old black and white prints, and is
     // only trusted there.
-    if a.monochrome {
+    if a.monochrome && available("scratch-detector") {
         stages.push(Stage::Scratches);
     }
     if a.noise >= 9.0 {
@@ -106,7 +106,7 @@ pub fn plan(px: &Pixels, t: &ToolOptions) -> Plan {
     } else {
         true
     };
-    if has_faces {
+    if has_faces && available("gfpgan") {
         stages.push(Stage::Faces);
     }
     if t.colorize && a.monochrome && available(COLORIZE_MODEL) {
