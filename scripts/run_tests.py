@@ -117,6 +117,11 @@ def case(name, group, args, target, expect_note=None, extra=None, expect_fail=No
             assert failed and expect_fail.lower() in failed[0]["error"].lower(), f"expected failure '{expect_fail}', got {failed or done}"
             detail = failed[0]["error"]
         else:
+            # A conversion that hands the work to Microsoft Office cannot be
+            # tested on a computer without Office (the build servers).
+            if failed and "is not installed" in failed[0]["error"] and "Microsoft" in failed[0]["error"]:
+                results.append((group, name, "SKIP", failed[0]["error"], secs))
+                return fin
             assert not failed, failed[0]["error"]
             assert fin is not None, "no finished event"
             assert done, "nothing was done"
