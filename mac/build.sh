@@ -77,6 +77,14 @@ echo "== Disk image"
 STAGE="$WORK/dmg" && mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "RightClick Convert" -srcfolder "$STAGE" -ov -format UDZO "$OUT/RightClick-Convert-mac.dmg"
+# hdiutil now and then fails with "Resource busy" while Spotlight or the
+# security scanner still has the new files open; it works a moment later.
+made=0
+for try in 1 2 3 4 5; do
+  if hdiutil create -volname "RightClick Convert" -srcfolder "$STAGE" -ov -format UDZO "$OUT/RightClick-Convert-mac.dmg"; then made=1; break; fi
+  echo "hdiutil failed (try $try); waiting before trying again"
+  sleep $((try * 5))
+done
+[ "$made" = 1 ] || { echo "the disk image could not be made"; exit 1; }
 ls -lh "$OUT/RightClick-Convert-mac.dmg"
 echo "built RightClick Convert $VERSION for Mac"
