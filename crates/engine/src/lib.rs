@@ -7,6 +7,7 @@ pub mod media;
 pub mod office;
 pub mod pdf;
 pub mod run;
+pub mod tools;
 pub mod util;
 
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,8 @@ pub struct Options {
     /// Make everything fit: the results together must not exceed this many
     /// bytes. RightClick Convert picks the best quality that fits.
     pub target_bytes: Option<u64>,
+    /// An image tool to run instead of converting (see `tools`).
+    pub tool: Option<tools::ToolOptions>,
 }
 
 /// Windows hides file extensions by default, so `photo.jfif` and `photo.jpg`
@@ -107,6 +110,7 @@ impl Default for Options {
             gpu: true,
             naming: Naming::Paren,
             target_bytes: None,
+            tool: None,
         }
     }
 }

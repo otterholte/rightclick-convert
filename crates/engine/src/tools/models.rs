@@ -1,0 +1,296 @@
+//! The AI models: which ones exist, where they live on this computer, and
+//! downloading them. Nothing here runs a model.
+//!
+//! Every model is pinned in `models/manifest.json` (compiled into the app)
+//! by exact size and SHA-256, so a download that was cut short, corrupted or
+//! swapped for something else is never used.
+
+use anyhow::{anyhow, bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: String,
+    /// What people call it.
+    pub name: String,
+    /// One short line: what it is for.
+    #[serde(rename = "use")]
+    pub purpose: String,
+    pub file: String,
+    /// Where it is downloaded from, when that is not the project's own
+    /// models release.
+    #[serde(default)]
+    pub url: Option<String>,
+    pub bytes: u64,
+    pub sha256: String,
+    pub license: String,
+    pub source: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Manifest {
+    pub version: u32,
+    pub base_url: String,
+    pub models: Vec<Model>,
+}
+
+pub fn manifest() -> &'static Manifest {
+    static M: OnceLock<Manifest> = OnceLock::new();
+    M.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../../models/manifest.json")).expect("models/manifest.json is valid")
+    })
+}
+
+pub fn model(id: &str) -> Result<&'static Model> {
+    manifest().models.iter().find(|m| m.id == id).ok_or_else(|| anyhow!("Unknown model {id}"))
+}
+
+impl Model {
+    pub fn download_url(&self) -> String {
+        // RCC_MODELS_URL points the downloads somewhere else: a mirror on a
+        // company network, or a local folder server in the tests.
+        if let Ok(base) = std::env::var("RCC_MODELS_URL") {
+            return format!("{}/{}", base.trim_end_matches('/'), self.file);
+        }
+        match &self.url {
+            Some(u) => u.clone(),
+            None => format!("{}{}", manifest().base_url, self.file),
+        }
+    }
+}
+
+/// Where downloaded models are kept: per user, no administrator rights.
+pub fn models_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("RCC_MODELS") {
+        return PathBuf::from(p);
+    }
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RightClick Convert"));
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/RightClick Convert"));
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .map(|d| d.join("rightclick-convert"));
+    base.unwrap_or_else(std::env::temp_dir).join("models")
+}
+
+/// Models that came with the app (the complete offline package): a `models`
+/// folder next to the program. Read-only; never downloaded into or deleted.
+pub fn bundled_dir() -> PathBuf {
+    crate::util::tools_dir().join("models")
+}
+
+/// The file of an installed model, wherever it is.
+pub fn installed_path(m: &Model) -> Option<PathBuf> {
+    [bundled_dir(), models_dir()]
+        .into_iter()
+        .map(|d| d.join(&m.file))
+        .find(|p| std::fs::metadata(p).map(|md| md.len() == m.bytes).unwrap_or(false))
+}
+
+pub fn is_installed(id: &str) -> bool {
+    model(id).ok().and_then(installed_path).is_some()
+}
+
+/// The path of a model that must already be installed.
+pub fn require(id: &str) -> Result<PathBuf> {
+    let m = model(id)?;
+    installed_path(m).ok_or_else(|| anyhow!("The {} model is not installed", m.name))
+}
+
+/// The models in `ids` that still have to be downloaded.
+pub fn missing(ids: &[&str]) -> Vec<&'static Model> {
+    let mut out: Vec<&'static Model> = Vec::new();
+    for id in ids {
+        if let Ok(m) = model(id) {
+            if installed_path(m).is_none() && !out.iter().any(|x| x.id == m.id) {
+                out.push(m);
+            }
+        }
+    }
+    out
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    #[serde(flatten)]
+    pub model: Model,
+    pub installed: bool,
+    /// Came with the app, so it cannot be removed from here.
+    pub bundled: bool,
+}
+
+pub fn status() -> Vec<Status> {
+    manifest()
+        .models
+        .iter()
+        .map(|m| {
+            let path = installed_path(m);
+            Status {
+                model: m.clone(),
+                installed: path.is_some(),
+                bundled: path.map(|p| p.starts_with(bundled_dir())).unwrap_or(false),
+            }
+        })
+        .collect()
+}
+
+pub fn remove(id: &str) -> Result<()> {
+    let m = model(id)?;
+    let path = models_dir().join(&m.file);
+    if path.exists() {
+        std::fs::remove_file(&path).with_context(|| format!("Could not remove {}", m.name))?;
+    }
+    let _ = std::fs::remove_file(part_path(m));
+    Ok(())
+}
+
+fn part_path(m: &Model) -> PathBuf {
+    models_dir().join(format!("{}.part", m.file))
+}
+
+pub fn sha256_file(path: &Path) -> Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    // The system's own certificate store and proxy settings, so downloads
+    // also work on office networks that inspect traffic.
+    ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build())
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
+        .timeout_recv_body(Some(std::time::Duration::from_secs(120)))
+        .build()
+        .new_agent()
+}
+
+/// Download one model. `progress` gets bytes so far (of `Model::bytes`).
+/// A download that was interrupted carries on where it stopped. The file
+/// only takes its real name once its size and checksum are right.
+pub fn download(m: &Model, cancel: &AtomicBool, progress: &(dyn Fn(u64) + Sync)) -> Result<PathBuf> {
+    if let Some(p) = installed_path(m) {
+        return Ok(p);
+    }
+    let dir = models_dir();
+    std::fs::create_dir_all(&dir).with_context(|| format!("Could not create {}", dir.display()))?;
+    let dest = dir.join(&m.file);
+    let part = part_path(m);
+    let mut have = std::fs::metadata(&part).map(|md| md.len()).unwrap_or(0);
+    if have > m.bytes {
+        let _ = std::fs::remove_file(&part);
+        have = 0;
+    }
+    if have < m.bytes {
+        let url = m.download_url();
+        let mut req = agent().get(&url);
+        if have > 0 {
+            req = req.header("Range", &format!("bytes={have}-"));
+        }
+        let resp = req.call().map_err(|e| anyhow!("Could not download {}: {e}", m.name))?;
+        // A server that ignores the range sends the whole file again.
+        let resumed = resp.status() == 206;
+        if !resumed {
+            have = 0;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(resumed)
+            .truncate(!resumed)
+            .open(&part)
+            .with_context(|| format!("Could not write {}", part.display()))?;
+        let mut body = resp.into_body().into_reader();
+        let mut buf = vec![0u8; 256 * 1024];
+        progress(have);
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                bail!("Cancelled");
+            }
+            let n = body.read(&mut buf).map_err(|e| anyhow!("The download of {} was interrupted: {e}", m.name))?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n]).with_context(|| format!("Could not write {}", part.display()))?;
+            have += n as u64;
+            progress(have.min(m.bytes));
+        }
+        file.flush()?;
+    }
+    verify_and_install(m, &part, &dest)
+}
+
+fn verify_and_install(m: &Model, part: &Path, dest: &Path) -> Result<PathBuf> {
+    let size = std::fs::metadata(part).map(|md| md.len()).unwrap_or(0);
+    if size < m.bytes {
+        bail!("The download of {} stopped early. Try again and it will carry on.", m.name);
+    }
+    let sum = if size == m.bytes { sha256_file(part)? } else { String::new() };
+    if sum != m.sha256 {
+        let _ = std::fs::remove_file(part);
+        bail!("The downloaded {} file did not pass its checksum and was discarded", m.name);
+    }
+    let _ = std::fs::remove_file(dest);
+    std::fs::rename(part, dest).with_context(|| format!("Could not save {}", dest.display()))?;
+    Ok(dest.to_path_buf())
+}
+
+/// Install models from a folder of files (the offline package, or files
+/// copied over from another computer). Returns the names of what was added.
+pub fn import_folder(folder: &Path) -> Result<Vec<String>> {
+    let dir = models_dir();
+    std::fs::create_dir_all(&dir)?;
+    let mut added = Vec::new();
+    for m in &manifest().models {
+        let src = folder.join(&m.file);
+        if installed_path(m).is_some() || !src.is_file() {
+            continue;
+        }
+        let part = part_path(m);
+        std::fs::copy(&src, &part).with_context(|| format!("Could not copy {}", src.display()))?;
+        verify_and_install(m, &part, &dir.join(&m.file))?;
+        added.push(m.name.clone());
+    }
+    Ok(added)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifest_is_complete() {
+        let m = manifest();
+        assert!(m.base_url.starts_with("https://") && m.base_url.ends_with('/'));
+        let mut ids = std::collections::HashSet::new();
+        for model in &m.models {
+            assert!(ids.insert(&model.id), "duplicate id {}", model.id);
+            assert_eq!(model.sha256.len(), 64, "{}", model.id);
+            assert!(model.sha256.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+            assert!(model.bytes > 1000);
+            assert!(model.file.ends_with(".onnx") && !model.file.contains(['/', '\\']));
+            assert!(model.download_url().starts_with("https://"));
+            assert!(["MIT", "BSD-3-Clause", "Apache-2.0"].contains(&model.license.as_str()), "{}", model.license);
+        }
+    }
+}

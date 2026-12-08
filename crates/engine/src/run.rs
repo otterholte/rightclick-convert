@@ -154,6 +154,13 @@ fn is_permanent(message: &str) -> bool {
         "too long to fit",
         "cannot be made that small",
         "alone are larger",
+        "image tools cannot be used",
+        "not available in this version",
+        "choose a size",
+        "is not a colour",
+        "is larger than a",
+        "megapixels",
+        "ai engine",
     ]
     .iter()
     .any(|s| m.contains(s))
@@ -286,7 +293,9 @@ pub fn run(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, emit: &(dyn 
     }
 
     crate::util::set_naming(opts.naming);
-    if let Some(total) = opts.target_bytes {
+    if opts.tool.is_some() {
+        run_tools(inputs, opts, cancel, &tracker);
+    } else if let Some(total) = opts.target_bytes {
         run_to_size(inputs, opts, total, cancel, &tracker);
     } else if opts.merge && inputs.len() > 1 {
         run_merge(inputs, opts, cancel, &tracker);
@@ -301,6 +310,32 @@ pub fn run(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, emit: &(dyn 
     }
     emit(Event::Finished(summary.clone()));
     summary
+}
+
+/// Image tools. Jobs that run a model go one at a time: each already uses
+/// every processor core (or the whole graphics card), and two at once would
+/// double the memory for no gain. Plain resizing and metadata removal run
+/// side by side like conversions do.
+fn run_tools(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, tracker: &Tracker) {
+    let uses_ai = opts.tool.as_ref().is_some_and(|t| t.uses_ai());
+    let one = |index: usize, path: &PathBuf| {
+        if cancel.load(Ordering::Relaxed) {
+            tracker.failed(index, "Cancelled".into());
+            return;
+        }
+        let started = Instant::now();
+        tracker.start(index);
+        let progress = |f: f32| tracker.progress(index, f);
+        match with_retries(cancel, || crate::tools::run_one(path, opts, cancel, &progress)) {
+            Ok(res) => tracker.done(index, path, res, started),
+            Err(e) => tracker.failed(index, if cancel.load(Ordering::Relaxed) { "Cancelled".into() } else { format!("{e:#}") }),
+        }
+    };
+    if uses_ai {
+        inputs.iter().enumerate().for_each(|(i, p)| one(i, p));
+    } else {
+        inputs.par_iter().enumerate().for_each(|(i, p)| one(i, p));
+    }
 }
 
 fn run_merge(inputs: &[PathBuf], opts: &Options, cancel: &AtomicBool, tracker: &Tracker) {

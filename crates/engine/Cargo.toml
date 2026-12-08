@@ -26,7 +26,12 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
 flate2 = "1"
 tiff = "0.11"
+# Image tools: local AI inference through ONNX Runtime (loaded at run time
+# from the app folder), model downloads and their checksums.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-23", "directml", "coreml"] }
+sha2 = "0.11"
+ureq = { version = "3", default-features = false, features = ["native-tls", "win-system-proxy"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_System_SystemInformation"] }

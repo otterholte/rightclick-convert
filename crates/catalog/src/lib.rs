@@ -293,11 +293,132 @@ pub enum ShellClass {
     /// "RightClick Convert"; `None` is the entry for folders.
     Convert(Option<Kind>),
     Compress(Kind),
+    /// "Image Tools", for pictures.
+    Tools,
 }
 
 pub fn shell_class(clsid: u128) -> Option<ShellClass> {
     if let Some(kind) = shell_kind_of_clsid(clsid) {
         return Some(ShellClass::Convert(kind));
     }
+    if clsid == shell_tools_clsid() {
+        return Some(ShellClass::Tools);
+    }
     COMPRESS_KINDS.iter().find(|k| shell_compress_clsid(**k) == clsid).map(|k| ShellClass::Compress(*k))
+}
+// ------------------------------------------------------------- image tools
+//
+// Everything "Image Tools" offers in the right-click menu. One list drives
+// the Windows 11 menu, the classic Windows menu, the Finder menu and the app.
+
+/// Pictures the image tools work on (every still image except vector art
+/// and icons).
+pub fn tools_ext(ext: &str) -> bool {
+    let e = ext.to_ascii_lowercase();
+    IMAGE_EXTS.contains(&e.as_str()) && !matches!(e.as_str(), "svg" | "ico")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolGroup {
+    Resize,
+    Upscale,
+    Background,
+    Restore,
+    Metadata,
+}
+
+#[derive(Serialize, Clone, Copy, Debug)]
+pub struct ToolAction {
+    /// What the app is started with: `--quick <id>`, or `--open --tool <id>`
+    /// when `opens_app` is set.
+    pub id: &'static str,
+    pub group: ToolGroup,
+    /// Inside its submenu ("4× Standard" under "AI Upscale").
+    pub label: &'static str,
+    /// On its own in a flat list ("Upscale 4× (Standard)").
+    pub flat: &'static str,
+    /// Opens the window to ask for a size instead of starting straight away.
+    pub opens_app: bool,
+}
+
+const fn a(id: &'static str, group: ToolGroup, label: &'static str, flat: &'static str, opens_app: bool) -> ToolAction {
+    ToolAction { id, group, label, flat, opens_app }
+}
+
+pub const TOOL_ACTIONS: &[ToolAction] = &[
+    a("resize-50", ToolGroup::Resize, "Half size", "Resize to half size", false),
+    a("resize-1920", ToolGroup::Resize, "Fit in 1920 pixels", "Resize to fit 1920 pixels", false),
+    a("resize", ToolGroup::Resize, "Custom size\u{2026}", "Resize\u{2026}", true),
+    a("upscale-2x", ToolGroup::Upscale, "2\u{d7} Fast", "Upscale 2\u{d7} (Fast)", false),
+    a("upscale-4x", ToolGroup::Upscale, "4\u{d7} Standard", "Upscale 4\u{d7} (Standard)", false),
+    a("upscale-4x-hq", ToolGroup::Upscale, "4\u{d7} High Quality", "Upscale 4\u{d7} (High Quality)", false),
+    a("upscale-art", ToolGroup::Upscale, "Enhance Artwork", "Upscale Artwork 4\u{d7}", false),
+    a("upscale", ToolGroup::Upscale, "Custom Resolution\u{2026}", "Upscale to a custom size\u{2026}", true),
+    a("remove-bg", ToolGroup::Background, "Remove Background", "Remove Background", false),
+    a("restore", ToolGroup::Restore, "Automatic Restoration", "Restore Photo (Automatic)", false),
+    a("restore-faces", ToolGroup::Restore, "Enhance Faces", "Enhance Faces", false),
+    a("restore-deblur", ToolGroup::Restore, "Remove Blur", "Remove Blur", false),
+    a("restore-denoise", ToolGroup::Restore, "Remove Noise", "Remove Noise", false),
+    a("restore-scratches", ToolGroup::Restore, "Repair Scratches", "Repair Scratches", false),
+    a("restore-colorize", ToolGroup::Restore, "Colorize Black & White", "Colorize Black & White", false),
+    a("strip-metadata", ToolGroup::Metadata, "Remove Metadata", "Remove Metadata", false),
+];
+
+/// Tools that are not ready to use in this build (their model is not
+/// published yet). They are left out of every menu.
+pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore-colorize"];
+
+pub fn tool_actions() -> Vec<ToolAction> {
+    TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
+}
+
+pub fn tool_action(id: &str) -> Option<ToolAction> {
+    tool_actions().into_iter().find(|t| t.id == id)
+}
+
+/// The title of a group's submenu, where menus can nest.
+pub fn tool_group_label(group: ToolGroup) -> Option<&'static str> {
+    match group {
+        ToolGroup::Resize => Some("Resize Image"),
+        ToolGroup::Upscale => Some("AI Upscale"),
+        ToolGroup::Restore => Some("Restore Photo"),
+        ToolGroup::Background | ToolGroup::Metadata => None,
+    }
+}
+
+/// Package and class of the Windows 11 "Image Tools" entry.
+pub const TOOLS_PACKAGE: &str = "RightClickConvert.Tools";
+
+pub fn shell_tools_clsid() -> u128 {
+    0x6D0A7F51_3C2E_4B8A_9E41_5A1B6F2C7D20
+}
+
+#[cfg(test)]
+mod tools_tests {
+    use super::*;
+
+    #[test]
+    fn tool_ids_are_unique_and_plain() {
+        let mut seen = std::collections::HashSet::new();
+        for t in TOOL_ACTIONS {
+            assert!(seen.insert(t.id), "duplicate {}", t.id);
+            assert!(t.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        }
+    }
+
+    #[test]
+    fn tools_are_for_raster_images_only() {
+        assert!(tools_ext("jpg") && tools_ext("HEIC") && tools_ext("png"));
+        assert!(!tools_ext("svg") && !tools_ext("ico") && !tools_ext("mp4") && !tools_ext("pdf"));
+    }
+
+    #[test]
+    fn tools_class_does_not_collide() {
+        assert!(shell_class(shell_tools_clsid()) == Some(ShellClass::Tools));
+        for k in KINDS {
+            assert_ne!(shell_clsid(Some(k)), shell_tools_clsid());
+            assert_ne!(shell_compress_clsid(k), shell_tools_clsid());
+        }
+    }
 }

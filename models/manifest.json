@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "baseUrl": "https://github.com/otterholte/rightclick-convert/releases/download/models-v1/",
+  "models": [
+    {
+      "id": "realesr-general-x4v3",
+      "name": "Real-ESRGAN General v3",
+      "use": "Fast everyday upscaling",
+      "file": "realesr-general-x4v3.onnx",
+      "bytes": 4866516,
+      "sha256": "bf66ad7fe70ef83ae3c340e05a37584100eb046612a7bb0b1dd2a4b426d07cd2",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN"
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "name": "Real-ESRGAN x4plus",
+      "use": "High-quality photo upscaling",
+      "file": "realesrgan-x4plus.onnx",
+      "bytes": 67051735,
+      "sha256": "268cc7dff719781e48030689654585ad0966c66cda6c2ba879bce922864fd44b",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN"
+    },
+    {
+      "id": "realesrgan-anime",
+      "name": "Real-ESRGAN Anime 6B",
+      "use": "Illustrations and digital artwork",
+      "file": "realesrgan-x4plus-anime-6b.onnx",
+      "bytes": 17940069,
+      "sha256": "c0d10e6944b1e2929c1d076e21a37738f398d24434af5c03153fc8644f93ebe0",
+      "license": "BSD-3-Clause",
+      "source": "https://github.com/xinntao/Real-ESRGAN"
+    },
+    {
+      "id": "isnet-general",
+      "name": "IS-Net general use",
+      "use": "Background removal",
+      "file": "isnet-general-use.onnx",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+      "bytes": 178648008,
+      "sha256": "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
+      "license": "Apache-2.0",
+      "source": "https://github.com/xuebinqin/DIS"
+    },
+    {
+      "id": "u2netp",
+      "name": "U²-Net (small)",
+      "use": "Background removal on low-memory computers",
+      "file": "u2netp.onnx",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+      "bytes": 4574861,
+      "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+      "license": "Apache-2.0",
+      "source": "https://github.com/xuebinqin/U-2-Net"
+    },
+    {
+      "id": "yunet",
+      "name": "YuNet face detector",
+      "use": "Finds faces before they are enhanced",
+      "file": "face_detection_yunet_2023mar.onnx",
+      "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "license": "MIT",
+      "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet"
+    },
+    {
+      "id": "gfpgan",
+      "name": "GFPGAN v1.4",
+      "use": "Face restoration",
+      "file": "gfpgan-v1.4.onnx",
+      "bytes": 340351501,
+      "sha256": "c12660fddaab12e86c9b3bdd3b3c71485e5b505c04cbf29e6e59e95d369dcb9f",
+      "license": "Apache-2.0",
+      "source": "https://github.com/TencentARC/GFPGAN"
+    },
+    {
+      "id": "scunet",
+      "name": "SCUNet",
+      "use": "Removes noise, grain and JPEG artefacts",
+      "file": "scunet-color-real-psnr-256.onnx",
+      "bytes": 74440931,
+      "sha256": "07e0ddd0ea8e02f952875caa6669f63a72f7894e15c77e5ead53e1a25358b8d4",
+      "license": "Apache-2.0",
+      "source": "https://github.com/cszn/SCUNet"
+    },
+    {
+      "id": "scratch-detector",
+      "name": "Old photo scratch detector",
+      "use": "Finds scratches, creases and tears",
+      "file": "oldphoto-scratch-detector.onnx",
+      "bytes": 150609528,
+      "sha256": "eed37a9ed20a37cd441d964b477f70d5a292af2a508e92d3da8d35aa0d1df952",
+      "license": "MIT",
+      "source": "https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life"
+    }
+  ]
+}

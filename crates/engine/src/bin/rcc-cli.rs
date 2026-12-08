@@ -1,8 +1,18 @@
 //! Tiny command-line front end for the engine, used by the test suite.
 //!   rcc-cli --to webp [--compress balanced] [--max 1920] [--merge]
 //!             [--normalize] [--no-gpu] [--out DIR] FILES...
+//!
+//! Image tools:
+//!   rcc-cli --tool upscale-4x [--download] FILES...
+//!   rcc-cli --tool remove-bg --background "#ffffff" photo.jpg
+//!   rcc-cli --tool resize --width 1200 photo.jpg
+//!   rcc-cli --models list | install ID...|all | remove ID... | import FOLDER
+//!   rcc-cli --plan photo.jpg      what Automatic Restoration would do
+//!   rcc-cli --engine-info
 
 use rcc_engine::run::{run, Event};
+use rcc_engine::tools::runtime::Backend;
+use rcc_engine::tools::{Strength, ToolOptions, UpscaleModel};
 use rcc_engine::{Level, Options};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -11,6 +21,8 @@ fn main() {
     let mut opts = Options::default();
     let mut files: Vec<PathBuf> = Vec::new();
     let mut quiet = false;
+    let mut download = false;
+    let mut plan_only = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -24,6 +36,49 @@ fn main() {
             "--normalize" => opts.normalize = true,
             "--no-gpu" => opts.gpu = false,
             "--quiet" => quiet = true,
+            "--tool" => {
+                let id = args.next().unwrap_or_default();
+                // Options given before --tool (a size, say) are kept.
+                let chosen = ToolOptions::from_action(&id).unwrap_or_else(|| {
+                    eprintln!("Unknown tool {id}");
+                    std::process::exit(2);
+                });
+                let t = opts.tool.get_or_insert_with(ToolOptions::default);
+                t.tool = chosen.tool;
+                if id != "resize" && id != "upscale" {
+                    (t.upscale, t.scale, t.percent, t.width, t.height) = (chosen.upscale, chosen.scale, chosen.percent, chosen.width, chosen.height);
+                }
+            }
+            "--scale" => tool(&mut opts).scale = args.next().and_then(|s| s.parse().ok()).unwrap_or(4.0),
+            "--width" => tool(&mut opts).width = args.next().and_then(|s| s.parse().ok()),
+            "--height" => tool(&mut opts).height = args.next().and_then(|s| s.parse().ok()),
+            "--percent" => tool(&mut opts).percent = args.next().and_then(|s| s.parse().ok()),
+            "--strength" => tool(&mut opts).strength = Strength::parse(&args.next().unwrap_or_default()).unwrap_or_default(),
+            "--background" => tool(&mut opts).background = args.next(),
+            "--small-model" => tool(&mut opts).small_model = true,
+            "--colorize" => tool(&mut opts).colorize = true,
+            "--format" => tool(&mut opts).format = args.next(),
+            "--backend" => tool(&mut opts).backend = Backend::parse(&args.next().unwrap_or_default()).unwrap_or_default(),
+            "--memory-mb" => tool(&mut opts).memory_mb = args.next().and_then(|s| s.parse().ok()),
+            "--upscale-model" => {
+                tool(&mut opts).upscale = match args.next().unwrap_or_default().as_str() {
+                    "quality" => UpscaleModel::Quality,
+                    "artwork" => UpscaleModel::Artwork,
+                    "lanczos" => UpscaleModel::Lanczos,
+                    _ => UpscaleModel::Fast,
+                }
+            }
+            // Fetch any models the job needs before starting.
+            "--download" => download = true,
+            "--plan" => plan_only = true,
+            "--engine-info" => {
+                println!("{}", serde_json::to_string(&rcc_engine::tools::engine_info()).unwrap());
+                return;
+            }
+            "--models" => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(models_command(&rest));
+            }
             // What the Mac Finder extension needs to build its menu.
             "--menu-catalog" => {
                 use rcc_engine::catalog::{all_exts, compress_target, targets_for_ext, targets_for_kind, KINDS};
@@ -42,7 +97,18 @@ fn main() {
                     let key = serde_json::to_value(kind).unwrap().as_str().unwrap_or_default().to_string();
                     kinds.insert(key, serde_json::json!(list(targets_for_kind(kind))));
                 }
-                println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds }));
+                // Image tools: the same list for every picture type.
+                let tools: Vec<serde_json::Value> = rcc_engine::catalog::tool_actions()
+                    .iter()
+                    .map(|t| {
+                        serde_json::json!({
+                            "id": t.id, "label": t.label, "flat": t.flat, "opensApp": t.opens_app,
+                            "group": rcc_engine::catalog::tool_group_label(t.group),
+                        })
+                    })
+                    .collect();
+                let tool_exts: Vec<&str> = all_exts().into_iter().map(|(e, _)| e).filter(|e| rcc_engine::catalog::tools_ext(e)).collect();
+                println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds, "tools": tools, "toolExts": tool_exts }));
                 return;
             }
             // The Microsoft Store package's AppxManifest.xml (scripts\make_store.ps1).
@@ -66,6 +132,37 @@ fn main() {
         }
     }
     let cancel = AtomicBool::new(false);
+    if let Some(t) = opts.tool.clone() {
+        if plan_only {
+            for f in &files {
+                match rcc_engine::tools::restore::plan_file(f, &t) {
+                    Ok(p) => println!(
+                        "{}",
+                        serde_json::json!({
+                            "file": f, "stages": p.stages.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(), "models": p.models(),
+                            "monochrome": p.analysis.monochrome, "noise": p.analysis.noise, "blur": p.analysis.blur,
+                        })
+                    ),
+                    Err(e) => println!("{}", serde_json::json!({ "file": f, "error": e.to_string() })),
+                }
+            }
+            return;
+        }
+        if download {
+            let ids = t.models_for(&files);
+            let shown = std::sync::atomic::AtomicU64::new(u64::MAX);
+            let res = rcc_engine::tools::install(&ids, &cancel, &|m, _have, done, total| {
+                let pct = if total > 0 { done * 100 / total } else { 100 };
+                if shown.swap(pct, std::sync::atomic::Ordering::Relaxed) != pct && !quiet {
+                    println!("{}", serde_json::json!({ "type": "download", "model": m.id, "percent": pct }));
+                }
+            });
+            if let Err(e) = res {
+                eprintln!("{e:#}");
+                std::process::exit(1);
+            }
+        }
+    }
     let summary = run(&files, &opts, &cancel, &|e: Event| {
         if quiet {
             if !matches!(e, Event::ItemProgress { .. } | Event::ItemStart { .. } | Event::Started { .. }) {
@@ -79,11 +176,77 @@ fn main() {
     std::process::exit(if summary.failed > 0 { 1 } else { 0 });
 }
 
+fn tool(opts: &mut Options) -> &mut ToolOptions {
+    opts.tool.get_or_insert_with(ToolOptions::default)
+}
+
+/// `--models list | install ID...|all | remove ID... | import FOLDER`
+fn models_command(args: &[String]) -> i32 {
+    use rcc_engine::tools::models;
+    let cancel = AtomicBool::new(false);
+    match args.first().map(String::as_str) {
+        Some("list") | None => {
+            println!("{}", serde_json::to_string_pretty(&models::status()).unwrap());
+            0
+        }
+        Some("install") => {
+            let all: Vec<&str> = models::manifest().models.iter().map(|m| m.id.as_str()).collect();
+            let ids: Vec<&str> = if args.get(1).map(String::as_str) == Some("all") { all } else { args[1..].iter().map(String::as_str).collect() };
+            if let Some(bad) = ids.iter().find(|id| models::model(id).is_err()) {
+                eprintln!("Unknown model {bad}");
+                return 2;
+            }
+            let shown = std::sync::atomic::AtomicU64::new(u64::MAX);
+            let res = rcc_engine::tools::install(&ids, &cancel, &|m, _have, done, total| {
+                let pct = if total > 0 { done * 100 / total } else { 100 };
+                if shown.swap(pct, std::sync::atomic::Ordering::Relaxed) != pct {
+                    println!("{}", serde_json::json!({ "type": "download", "model": m.id, "percent": pct }));
+                }
+            });
+            match res {
+                Ok(()) => 0,
+                Err(e) => {
+                    eprintln!("{e:#}");
+                    1
+                }
+            }
+        }
+        Some("remove") => {
+            let mut code = 0;
+            for id in &args[1..] {
+                if let Err(e) = models::remove(id) {
+                    eprintln!("{e:#}");
+                    code = 1;
+                }
+            }
+            code
+        }
+        Some("import") => match args.get(1).map(|f| models::import_folder(std::path::Path::new(f))) {
+            Some(Ok(added)) => {
+                println!("{}", serde_json::json!({ "added": added }));
+                0
+            }
+            Some(Err(e)) => {
+                eprintln!("{e:#}");
+                1
+            }
+            None => {
+                eprintln!("Which folder?");
+                2
+            }
+        },
+        Some(other) => {
+            eprintln!("Unknown models command {other}");
+            2
+        }
+    }
+}
+
 /// The Store package is one package, and Windows 11 groups all of one
 /// package's entries under its name: "RightClick Convert › Convert ›" and
 /// "RightClick Convert › Compress ›". The identity comes from Partner Center.
 fn store_manifest() -> String {
-    use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, COMPRESS_KINDS, KINDS};
+    use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, shell_tools_clsid, tools_ext, COMPRESS_KINDS, KINDS};
     let class = |clsid| format!("              <com:Class Id=\"{}\" Path=\"rcc_shell.dll\" ThreadingModel=\"STA\"/>\n", guid_string(clsid));
     let mut classes = String::new();
     for kind in std::iter::once(None).chain(KINDS.iter().map(|k| Some(*k))) {
@@ -92,11 +255,15 @@ fn store_manifest() -> String {
     for kind in COMPRESS_KINDS {
         classes.push_str(&class(shell_compress_clsid(kind)));
     }
+    classes.push_str(&class(shell_tools_clsid()));
     let mut types = String::new();
     for (ext, kind) in all_exts() {
         let mut verbs = format!("<desktop4:Verb Id=\"RCConvert\" Clsid=\"{}\"/>", guid_string(shell_clsid(Some(kind))));
         if compress_target(ext).is_some() && COMPRESS_KINDS.contains(&kind) {
             verbs.push_str(&format!("<desktop4:Verb Id=\"RCCompress\" Clsid=\"{}\"/>", guid_string(shell_compress_clsid(kind))));
+        }
+        if tools_ext(ext) {
+            verbs.push_str(&format!("<desktop4:Verb Id=\"RCTools\" Clsid=\"{}\"/>", guid_string(shell_tools_clsid())));
         }
         types.push_str(&format!("            <desktop4:ItemType Type=\".{ext}\">{verbs}</desktop4:ItemType>\n"));
     }
@@ -132,7 +299,7 @@ fn store_manifest() -> String {
   </Capabilities>
   <Applications>
     <Application Id="RightClickConvert" Executable="rightclick-convert.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="RightClick Convert" Description="Convert and compress photos, video, audio and PDFs from the right-click menu."
+      <uap:VisualElements DisplayName="RightClick Convert" Description="Convert, compress, upscale and restore photos, and convert video, audio and PDFs, from the right-click menu."
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
       </uap:VisualElements>
