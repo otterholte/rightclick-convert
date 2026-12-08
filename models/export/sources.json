@@ -72,5 +72,29 @@
   "oldphotos_antialiasing.py": {
     "url": "https://raw.githubusercontent.com/microsoft/Bringing-Old-Photos-Back-to-Life/master/Global/detection_models/antialiasing.py",
     "sha256": "277bcecdf3e81e3238494c42ba12e7b9dfbe509c531b724abaa8c80f7e74cca5"
+  },
+  "ddcolor_model.py": {
+    "url": "https://raw.githubusercontent.com/piddnad/DDColor/2adb63f2656ac41cbdf7b894cddd94121a3faf13/ddcolor/model.py",
+    "sha256": "e8e30115aa65a9558db33641c999001d1735c444402890898b47b2cc52b37c25"
+  },
+  "ddcolor_unet.py": {
+    "url": "https://raw.githubusercontent.com/piddnad/DDColor/2adb63f2656ac41cbdf7b894cddd94121a3faf13/basicsr/archs/ddcolor_arch_utils/unet.py",
+    "sha256": "2b72fd6ef60d73f033cd3b2a3b4737d5371d4190b6410883e4d987d8417df1b2"
+  },
+  "ddcolor_convnext.py": {
+    "url": "https://raw.githubusercontent.com/piddnad/DDColor/2adb63f2656ac41cbdf7b894cddd94121a3faf13/basicsr/archs/ddcolor_arch_utils/convnext.py",
+    "sha256": "f03e339488570aa79e0690719546317a375ca85bd8a9e1e5f2c797cda033db45"
+  },
+  "ddcolor_transformer_utils.py": {
+    "url": "https://raw.githubusercontent.com/piddnad/DDColor/2adb63f2656ac41cbdf7b894cddd94121a3faf13/basicsr/archs/ddcolor_arch_utils/transformer_utils.py",
+    "sha256": "61d99be451ef0717eaa1bf84ecfd29f9c4224ac1e5a35d68a963c4b97f4dbd0b"
+  },
+  "ddcolor_position_encoding.py": {
+    "url": "https://raw.githubusercontent.com/piddnad/DDColor/2adb63f2656ac41cbdf7b894cddd94121a3faf13/basicsr/archs/ddcolor_arch_utils/position_encoding.py",
+    "sha256": "beb5b3b52f2cc4f2dfc9f312cdc5d712468ff1d2985be7471a94a0c37a8c01d6"
+  },
+  "ddcolor_modelscope.pt": {
+    "url": "https://www.modelscope.cn/models/iic/cv_ddcolor_image-colorization/resolve/master/pytorch_model.pt",
+    "sha256": "17c460d7e55b32a598370621d77173be59e03c24b0823f06821db23a50c263ce"
   }
 }

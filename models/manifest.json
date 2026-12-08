@@ -45,7 +45,7 @@
     },
     {
       "id": "u2netp",
-      "name": "U²-Net (small)",
+      "name": "U\u00c2\u00b2-Net (small)",
       "use": "Background removal on low-memory computers",
       "file": "u2netp.onnx",
       "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
@@ -94,6 +94,16 @@
       "sha256": "9415c00f6ae3b5a76118faf1d68948cf7976fcc41e31f9d601bb344ece7a75e1",
       "license": "MIT",
       "source": "https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life"
+    },
+    {
+      "id": "ddcolor",
+      "name": "DDColor",
+      "use": "Colorize black and white photos",
+      "file": "ddcolor.onnx",
+      "bytes": 979600049,
+      "sha256": "12e6a590e1e3dc7bf2c7efe23b601ecfd4cdedc7b26d34a5f91d041ea9270b13",
+      "license": "Apache-2.0",
+      "source": "https://github.com/piddnad/DDColor"
     }
   ]
 }

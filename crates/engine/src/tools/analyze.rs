@@ -8,8 +8,9 @@ use crate::image_conv::Pixels;
 pub struct Analysis {
     /// Black and white, or toned in one colour (sepia).
     pub monochrome: bool,
-    /// Noise level: standard deviation of brightness, on the 0..255 scale.
-    /// A clean photo is under 2.5; a grainy one is 5 or more.
+    /// Noise in the flat parts of the picture, on the 0..255 brightness
+    /// scale. A clean photo is under 1; high-ISO camera noise and film grain
+    /// are 2 or more.
     pub noise: f32,
     /// 0 (crisp) to 1 (very blurred). Sharp photos are under 0.4.
     pub blur: f32,
@@ -30,22 +31,48 @@ fn centre_luma(px: &Pixels, side: usize) -> (Vec<f32>, usize, usize) {
     (out, cw, ch)
 }
 
-/// Noise from the finest diagonal detail (Donoho's median estimate): real
-/// picture content is rare there, noise is everywhere.
+/// Noise, measured where the picture itself is flat. Fine detail is what is
+/// left after taking away a 3x3 average; its spread is measured in 8x8
+/// blocks, and the quietest tenth of the blocks (sky, walls, skin) is the
+/// noise. Measuring only there keeps real texture (knitwear, foliage) from
+/// being taken for noise, and catches camera noise that JPEG has smeared
+/// into blotches, which a pixel-to-pixel measure misses.
 pub fn noise_level(l: &[f32], w: usize, h: usize) -> f32 {
-    let mut d = Vec::with_capacity((w / 2) * (h / 2));
-    for y in (0..h.saturating_sub(1)).step_by(2) {
-        for x in (0..w.saturating_sub(1)).step_by(2) {
-            let v = (l[y * w + x] - l[y * w + x + 1] - l[(y + 1) * w + x] + l[(y + 1) * w + x + 1]) / 2.0;
-            d.push(v.abs());
-        }
-    }
-    if d.is_empty() {
+    const BLK: usize = 8;
+    if w < 3 * BLK || h < 3 * BLK {
         return 0.0;
     }
-    let mid = d.len() / 2;
-    let (_, m, _) = d.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
-    *m / 0.6745
+    let local = super::filters::box_blur(l, w, h, 1);
+    let mut spreads = Vec::with_capacity((w / BLK) * (h / BLK));
+    let mut all = Vec::with_capacity(spreads.capacity());
+    for by in (1..h / BLK - 1).map(|b| b * BLK) {
+        for bx in (1..w / BLK - 1).map(|b| b * BLK) {
+            let (mut sum, mut sq, mut mean) = (0f32, 0f32, 0f32);
+            for y in by..by + BLK {
+                for x in bx..bx + BLK {
+                    let i = y * w + x;
+                    let r = l[i] - local[i];
+                    sum += r;
+                    sq += r * r;
+                    mean += l[i];
+                }
+            }
+            let n = (BLK * BLK) as f32;
+            let spread = (sq / n - (sum / n) * (sum / n)).max(0.0).sqrt();
+            all.push(spread);
+            // Nearly black or white blocks are clipped: noise can't show there.
+            if (20.0..235.0).contains(&(mean / n)) {
+                spreads.push(spread);
+            }
+        }
+    }
+    let mut v = if spreads.len() >= 20 { spreads } else { all };
+    if v.is_empty() {
+        return 0.0;
+    }
+    let k = v.len() / 10;
+    let (_, m, _) = v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+    *m
 }
 
 /// Crete's blur measure: blur the picture again and see how much it
@@ -172,10 +199,10 @@ pub(crate) mod tests {
     fn noise_is_measured() {
         let clean = scene(400, 300);
         let a = analyze(&clean);
-        assert!(a.noise < 2.0, "clean picture measured {}", a.noise);
+        assert!(a.noise < 1.0, "clean picture measured {}", a.noise);
         // Noise of 15 per colour is about 10 in brightness.
         let n = analyze(&noisy(&clean, 15.0)).noise;
-        assert!((8.0..13.0).contains(&n), "measured {n}");
+        assert!((6.0..13.0).contains(&n), "measured {n}");
     }
 
     #[test]

@@ -63,6 +63,10 @@ SCUNet                         Apache 2.0. Kai Zhang and others.
 Scratch detector from          MIT. Copyright (c) Microsoft Corporation.
 "Bringing Old Photos Back      https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life
 to Life"
+DDColor                        Apache 2.0. Copyright (c) 2023 Alibaba DAMO
+                               Academy / Xiaoyang Kang and others.
+                               https://github.com/piddnad/DDColor (weights:
+                               ModelScope iic/cv_ddcolor_image-colorization)
 
 The audit behind this list, including what was left out and why, is in
 docs/LICENSING.md.

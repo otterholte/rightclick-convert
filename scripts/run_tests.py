@@ -349,6 +349,23 @@ def tools_tests():
         return f"error on the scratches {was:.1f} -> {now:.1f}"
     ai("tool-repair-scratches", ["scratch-detector"], ["--tool", "restore-scratches", src / "scratched.png"], "png", extra=repaired)
 
+    # Colorize: a black and white copy of the portrait gets colour back, and
+    # keeps its own light and shade.
+    portrait.convert("L").convert("RGB").save(src / "grey.jpg", quality=95)
+
+    def colorized(outs, fin):
+        with Image.open(outs[0]) as im:
+            rgb = im.convert("RGB")
+            assert rgb.size == portrait.size, f"size {rgb.size}"
+            hsv = rgb.convert("HSV")
+            sat = ImageStat.Stat(hsv.split()[1]).mean[0]
+            light = diff(rgb.convert("L").convert("RGB"), Image.open(src / "grey.jpg"))
+        assert sat > 25, f"hardly any colour (saturation {sat:.0f})"
+        assert light < 6, f"light and shade changed by {light:.1f}"
+        named("-colorized")(outs, fin)
+        return f"saturation {sat:.0f}, light kept to {light:.1f}"
+    ai("tool-colorize", ["ddcolor"], ["--tool", "restore-colorize", src / "grey.jpg"], "jpg", extra=colorized)
+
     # Automatic restoration of a small, scratched, noisy black and white photo.
     aged = ImageChops.add(scratched.resize((256, 256), Image.LANCZOS), Image.merge("RGB", [Image.effect_noise((256, 256), 14)] * 3), 1, -128)
     aged.save(src / "aged.jpg", quality=88)

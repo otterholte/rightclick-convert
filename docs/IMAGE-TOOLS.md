@@ -14,7 +14,7 @@ Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
 ├─ AI Upscale        2× Fast · 4× Standard · 4× High Quality · Enhance Artwork · Custom Resolution…
 ├─ Remove Background
-├─ Restore Photo     Automatic Restoration · Enhance Faces · Remove Noise · Repair Scratches
+├─ Restore Photo     Automatic Restoration · Enhance Faces · Remove Noise · Repair Scratches · Colorize Black & White
 └─ Remove Metadata
 ```
 
@@ -34,7 +34,7 @@ Image Tools
 ```
 
 - **Add Free AI Tools…** opens a window that says the tools are free, what they are and how big
-  (about 800 MB), lets the user choose where to keep it, downloads everything in
+  (about 1.8 GB), lets the user choose where to keep it, downloads everything in
   one go with one progress bar, and then switches the tools on. The same window
   is in Settings, and it is what the Image Tools panel offers when an AI tool is
   picked without the add-on.
@@ -146,12 +146,16 @@ on the wrong side:
 
 1. **Scratches**: only on black-and-white or sepia pictures, which is what the
    detector was trained on.
-2. **Noise**: wavelet estimate; Light, Standard or Strong, or skipped.
+2. **Noise**: measured in the flattest parts of the picture (so texture is not
+   taken for noise, and JPEG-smeared camera noise is still caught); Light,
+   Standard or Strong, or skipped.
 3. **Blur**: planned (see status).
 4. **Upscale**: 4× when the long side is under 600 pixels, 2× under 1200.
-5. **Faces**: only when a face of a usable size is found.
-6. **Colour**: never automatic. It will be a separate action that writes
-   `photo-colorized.jpg` and leaves both the original and the restored copy alone.
+5. **Faces**: only when a face of a usable size is found: after the upscale if it
+   still fits the face model then, otherwise before it (so a small, poor photo of
+   one face still gets its face restored).
+6. **Colour**: never automatic. **Colorize Black & White** is its own action and
+   writes `photo-colorized.jpg`.
 
 The result names what was done ("Applied scratch repair, noise removal, 4× upscale,
 1 face"), and a photo that needs nothing is left alone with a note. `rcc-cli --plan
@@ -200,7 +204,7 @@ detector had clear enough terms).
 | Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
-The installers above hold no AI models: the add-on is one download of 800 MB,
+The installers above hold no AI models: the add-on is one download of 1.8 GB,
 made of these parts.
 
 | Part | Size |
@@ -210,7 +214,8 @@ made of these parts.
 | Enhance Faces | 325 MB |
 | Remove Noise | 71 MB |
 | Repair Scratches | 144 MB |
-| Everything (what Add Free AI Tools downloads) | 800 MB |
+| Colorize Black & White | 935 MB |
+| Everything (what Add Free AI Tools downloads) | 1.8 GB |
 
 ## Hardware
 
@@ -244,7 +249,7 @@ that leaves open.
 | 2 | Hardware selection, memory limit, fallback | Done; untested on real graphics cards |
 | 2 | Model downloads (ask first, sizes, checksums, remove, offline import) | Done; needs the `models-v1` release published |
 | 3 | Repair Scratches | Done (smooth fill; LaMa would improve large tears) |
-| 3 | Colorize Black & White | **Not shipped**: the DDColor weights could not be fetched (Hugging Face). Hidden from the menus. |
+| 3 | Colorize Black & White | Done (DDColor, ModelScope weights; tested on real old photos on a Windows PC with a graphics card) |
 | 3 | Automatic multi-stage restoration | Done, without the blur and colour stages |
 | 3 | Before/after preview | Done |
 | 3 | Wider hardware testing | Open |
@@ -258,9 +263,8 @@ that leaves open.
 2. Try the build on real hardware: one Windows PC with a graphics card, one
    without, an Apple silicon Mac and an Intel Mac. Record the numbers in
    BENCHMARKS.md.
-3. Add Remove Blur (NAFNet, MIT) and Colorize (DDColor, Apache-2.0): fetch the
-   weights, add export scripts and manifest entries, write the two stages (the
-   pipeline already has their slots), remove the two ids from
-   `TOOLS_UNAVAILABLE`.
+3. Add Remove Blur (NAFNet, MIT): fetch the weights, add an export script and
+   manifest entry, write the stage (the pipeline already has its slot), remove
+   its id from `TOOLS_UNAVAILABLE`.
 4. Optional: LaMa for scratch filling; a pause between tiles when the computer is
    on battery.

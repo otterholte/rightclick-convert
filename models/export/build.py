@@ -20,7 +20,7 @@ if "--out" in sys.argv:
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 
-EXPORTS = [["realesrgan.py"], ["gfpgan.py"], ["denoise.py", "scunet"], ["oldphoto.py"]]
+EXPORTS = [["realesrgan.py"], ["gfpgan.py"], ["denoise.py", "scunet"], ["oldphoto.py"], ["ddcolor.py"]]
 UPSTREAM = ["isnet-general-use.onnx", "u2netp.onnx", "face_detection_yunet_2023mar.onnx"]
 
 

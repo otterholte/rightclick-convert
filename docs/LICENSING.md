@@ -95,8 +95,9 @@ Every file is fetched from a pinned address and checked against the SHA-256 in
 | GFPGAN v1.4 | Enhance Faces | 325 MB | Apache-2.0, see decision 1 | FFHQ |
 | SCUNet | Remove Noise | 71 MB | Apache-2.0 | DIV2K, Flickr2K, WED, BSD |
 | Old Photos scratch detector | Repair Scratches | 144 MB | MIT, see decision 3 | The authors' own labelled data |
+| DDColor (ModelScope) | Colorize Black & White | 935 MB | Apache-2.0 (code and weights) | ImageNet |
 
-Real-ESRGAN, GFPGAN, SCUNet and the scratch detector are published by their authors
+Real-ESRGAN, GFPGAN, SCUNet, DDColor and the scratch detector are published by their authors
 as PyTorch checkpoints. `models/export/` converts them to ONNX: sources pinned by
 URL and SHA-256, checkpoints loaded with `weights_only=True` so no code inside them
 runs, and each result checked numerically against PyTorch. The conversion changes
@@ -129,7 +130,6 @@ open image model, and it is recorded here rather than resolved.
 | Model | For | Licence | Status |
 | --- | --- | --- | --- |
 | NAFNet (REDS deblurring) | Remove Blur | MIT | Weights are published only on Google Drive and Baidu, which the build environment could not reach. The menu entry is hidden until the model is added. |
-| DDColor | Colorize Black & White | Apache-2.0 | Weights are on Hugging Face and ModelScope, also unreachable from the build environment. Trained on ImageNet. Hidden until added. |
 | LaMa | Better scratch filling | Apache-2.0 | Optional upgrade over the built-in fill. |
 
 ## Obligations

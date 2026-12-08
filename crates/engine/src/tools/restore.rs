@@ -12,9 +12,10 @@ use anyhow::{bail, Result};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Not shipped yet: see docs/LICENSING.md. The tools appear once the
-/// manifest lists these models.
+/// Not shipped yet: see docs/LICENSING.md. The tool appears once the
+/// manifest lists this model.
 pub const DEBLUR_MODEL: &str = "nafnet-deblur";
+/// DDColor (Apache-2.0), the ModelScope photo model.
 pub const COLORIZE_MODEL: &str = "ddcolor";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -76,11 +77,13 @@ pub fn plan(px: &Pixels, t: &ToolOptions) -> Plan {
     if a.monochrome && available("scratch-detector") {
         stages.push(Stage::Scratches);
     }
-    if a.noise >= 9.0 {
+    // Measured on real photos (docs/BENCHMARKS.md): a clean ISO 125 shot
+    // is 0.5, the same scene at ISO 12800 is 2.5, film grain 1.7 to 3.4.
+    if a.noise >= 4.5 {
         stages.push(Stage::Denoise(Strength::Strong));
-    } else if a.noise >= 5.0 {
+    } else if a.noise >= 2.2 {
         stages.push(Stage::Denoise(Strength::Standard));
-    } else if a.noise >= 3.0 {
+    } else if a.noise >= 1.6 {
         stages.push(Stage::Denoise(Strength::Light));
     }
     if a.blur >= 0.55 && available(DEBLUR_MODEL) {
@@ -93,20 +96,31 @@ pub fn plan(px: &Pixels, t: &ToolOptions) -> Plan {
     } else {
         1
     };
+    // Faces: look, when the detector is here; otherwise assume there may be some.
+    // A face is enhanced where it is between 24 and 700 pixels wide: after
+    // the upscale if it still fits then, otherwise before it (a small, poor
+    // photo of one face would otherwise grow past what the face model can
+    // improve, and be left out).
+    let (faces_after, faces_before) = if models::is_installed("yunet") && runtime::check().is_ok() {
+        let mut fell_back = false;
+        let widths: Vec<f32> = Net::load("yunet", t.backend, None)
+            .and_then(|mut net| faces::detect(px, &mut net, &mut fell_back))
+            .map(|found| found.iter().map(|f| f.rect[2]).collect())
+            .unwrap_or_default();
+        let fits = |k: f32| widths.iter().any(|w| (24.0..700.0).contains(&(w * k)));
+        let after = fits(factor as f32);
+        (after, !after && factor > 1 && fits(1.0))
+    } else {
+        (true, false)
+    };
+    let faces_ok = available("gfpgan");
+    if faces_before && faces_ok {
+        stages.push(Stage::Faces);
+    }
     if factor > 1 {
         stages.push(Stage::Upscale(factor));
     }
-    // Faces: look, when the detector is here; otherwise assume there may be some.
-    let has_faces = if models::is_installed("yunet") && runtime::check().is_ok() {
-        let mut fell_back = false;
-        Net::load("yunet", t.backend, None)
-            .and_then(|mut net| faces::detect(px, &mut net, &mut fell_back))
-            .map(|found| found.iter().any(|f| f.rect[2] * (factor as f32) < 700.0 && f.rect[2] * factor as f32 >= 24.0))
-            .unwrap_or(false)
-    } else {
-        true
-    };
-    if has_faces && available("gfpgan") {
+    if faces_after && faces_ok {
         stages.push(Stage::Faces);
     }
     if t.colorize && a.monochrome && available(COLORIZE_MODEL) {
@@ -152,6 +166,105 @@ pub fn denoise(
             p[i] = (p[i] as f32 + (c[i] as f32 - p[i] as f32) * mix + 0.5) as u8;
         }
     }
+    Ok(())
+}
+
+// ---- Colorize: CIE Lab the way OpenCV computes it (sRGB, D65), which is
+// what DDColor was trained with.
+
+const LAB_EPS: f32 = 0.008856;
+const XN: f32 = 0.950456;
+const ZN: f32 = 1.088754;
+
+#[inline]
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+#[inline]
+fn linear_to_srgb(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.0031308 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
+}
+
+#[inline]
+fn lab_f_inv(t: f32) -> f32 {
+    if t > 0.206893 { t * t * t } else { (t - 16.0 / 116.0) / 7.787 }
+}
+
+/// L (0..100) of an sRGB colour with channels in 0..1.
+#[inline]
+fn lab_l(r: f32, g: f32, b: f32) -> f32 {
+    let y = 0.212671 * srgb_to_linear(r) + 0.715160 * srgb_to_linear(g) + 0.072169 * srgb_to_linear(b);
+    if y > LAB_EPS { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y }
+}
+
+/// sRGB (0..1) of a Lab colour.
+#[inline]
+fn lab_to_srgb(l: f32, a: f32, b: f32) -> [f32; 3] {
+    let fy = (l + 16.0) / 116.0;
+    let y = if l > 8.0 { fy * fy * fy } else { l / 903.3 };
+    let (x, z) = (XN * lab_f_inv(fy + a / 500.0), ZN * lab_f_inv(fy - b / 200.0));
+    [
+        linear_to_srgb(3.240479 * x - 1.537150 * y - 0.498535 * z),
+        linear_to_srgb(-0.969256 * x + 1.875991 * y + 0.041556 * z),
+        linear_to_srgb(0.055648 * x - 0.204043 * y + 1.057311 * z),
+    ]
+}
+
+/// The grey sRGB value (0..1) that has lightness `l` and no colour.
+#[inline]
+fn grey_of_l(l: f32) -> f32 {
+    let fy = (l + 16.0) / 116.0;
+    linear_to_srgb(if l > 8.0 { fy * fy * fy } else { l / 903.3 })
+}
+
+/// Colorize Black & White. DDColor guesses the colours (Lab a and b) from a
+/// 512x512 grey copy; they are enlarged to the photo's size and put together
+/// with the photo's own lightness, so every bit of its detail is kept.
+pub fn colorize(px: &mut Pixels, t: &ToolOptions, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync), fell_back: &mut bool) -> Result<()> {
+    const SIZE: usize = 512;
+    let (w, h) = (px.w as usize, px.h as usize);
+    let step = if px.alpha { 4 } else { 3 };
+    let light: Vec<f32> = px.data.chunks_exact(step).map(|p| lab_l(p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0)).collect();
+    progress(0.05);
+    // The network's input: the photo at 512x512, made grey through Lab as
+    // DDColor's own pipeline does.
+    let mut planes = [vec![0f32; w * h], vec![0f32; w * h], vec![0f32; w * h]];
+    for (i, p) in px.data.chunks_exact(step).enumerate() {
+        for c in 0..3 {
+            planes[c][i] = p[c] as f32 / 255.0;
+        }
+    }
+    let small: Vec<Vec<f32>> = planes.iter().map(|pl| resize_plane(pl, w, h, SIZE, SIZE)).collect();
+    drop(planes);
+    let mut input = vec![0f32; 3 * SIZE * SIZE];
+    for i in 0..SIZE * SIZE {
+        let g = grey_of_l(lab_l(small[0][i].clamp(0.0, 1.0), small[1][i].clamp(0.0, 1.0), small[2][i].clamp(0.0, 1.0)));
+        input[i] = g;
+        input[SIZE * SIZE + i] = g;
+        input[2 * SIZE * SIZE + i] = g;
+    }
+    drop(small);
+    if cancel.load(Ordering::Relaxed) {
+        bail!("Cancelled");
+    }
+    progress(0.1);
+    let mut net = Net::load(COLORIZE_MODEL, t.backend, Some((SIZE, SIZE)))?;
+    let (shape, out) = net.run_safe([1, 3, SIZE, SIZE], &input, fell_back)?;
+    if shape.len() != 4 || shape[1] != 2 || shape[2] != SIZE || shape[3] != SIZE {
+        bail!("The colorize model returned an unexpected result");
+    }
+    progress(0.8);
+    let a = resize_plane(&out[..SIZE * SIZE], SIZE, SIZE, w, h);
+    let b = resize_plane(&out[SIZE * SIZE..], SIZE, SIZE, w, h);
+    for (i, p) in px.data.chunks_exact_mut(step).enumerate() {
+        let rgb = lab_to_srgb(light[i], a[i], b[i]);
+        for c in 0..3 {
+            p[c] = (rgb[c] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        }
+    }
+    progress(1.0);
     Ok(())
 }
 
@@ -444,7 +557,10 @@ pub fn run(input: &Path, t: &ToolOptions, opts: &Options, cancel: &AtomicBool, p
                 }
             }
             Stage::Deblur => bail!("Remove Blur is not available in this version"),
-            Stage::Colorize => bail!("Colorize is not available in this version"),
+            Stage::Colorize => {
+                colorize(&mut px, t, cancel, &part, &mut fell_back)?;
+                applied.push(stage_name(stage).into());
+            }
         }
     }
     if applied.is_empty() {

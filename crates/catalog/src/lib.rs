@@ -377,7 +377,7 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
 
 /// Tools that are not ready to use in this build (their model is not
 /// published yet). They are left out of every menu.
-pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore-colorize"];
+pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur"];
 
 pub fn tool_actions() -> Vec<ToolAction> {
     TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
