@@ -42,6 +42,11 @@
       cancelModels: () => invoke("models_cancel"),
       removeModel: (id) => invoke("models_remove", { id }),
       importModels: (folder) => invoke("models_import", { folder }),
+      addonStatus: () => invoke("addon_status"),
+      addonWhere: (chosen) => invoke("addon_where", { chosen }),
+      addonAdd: (folder) => invoke("addon_add", { folder }),
+      addonMove: (folder) => invoke("addon_move", { folder }),
+      addonRemove: () => invoke("addon_remove"),
       onModelsEvent: (cb) => listen("models-event", (e) => cb(e.payload)),
       win: { minimize: () => win.minimize(), toggleMaximize: () => win.toggleMaximize(), close: () => win.close(), show: () => win.show().then(() => win.setFocus()) },
       // toast window
@@ -69,6 +74,12 @@
     m("scunet", "SCUNet", "Remove Noise", 71, "Apache-2.0"),
     m("scratch-detector", "Scratch detector", "Repair Scratches", 143.6, "MIT"),
   ];
+  const USUAL = "C:\\Users\\you\\AppData\\Local\\RightClick Convert\\models";
+  const ADDON = { on: (new URLSearchParams(location.search).get("demo") || "").includes("addon"), folder: USUAL, custom: false, freeBytes: 212 * 1073741824, problem: null };
+  const addonStatus = () => {
+    const rest = MODELS.filter((x) => !x.bundled);
+    return { ...ADDON, totalBytes: rest.reduce((a, x) => a + x.bytes, 0), missingBytes: rest.filter((x) => !x.installed).reduce((a, x) => a + x.bytes, 0) };
+  };
   const NEEDS = { upscale: { fast: ["realesr-general-x4v3"], quality: ["realesrgan-x4plus"], artwork: ["realesrgan-anime"], lanczos: [] } };
   const needed = (t) => {
     if (!t) return [];
@@ -168,6 +179,15 @@
       }
       listeners.models.forEach((cb) => cb({ type: "done" }));
     },
+    addonStatus: async () => addonStatus(),
+    addonWhere: async (chosen) => ({ folder: chosen ? chosen + "\\RightClick Convert AI tools" : USUAL, freeBytes: chosen ? 931 * 1073741824 : ADDON.freeBytes }),
+    addonAdd: async (folder) => {
+      if (folder) { ADDON.folder = folder + "\\RightClick Convert AI tools"; ADDON.custom = true; ADDON.freeBytes = 931 * 1073741824; }
+      ADDON.on = true;
+      await window.backend.installModels(MODELS.filter((x) => !x.installed).map((x) => x.id));
+    },
+    addonMove: async (folder) => { ADDON.folder = folder ? folder + "\\RightClick Convert AI tools" : USUAL; ADDON.custom = !!folder; return null; },
+    addonRemove: async () => { for (const x of MODELS) if (!x.bundled) x.installed = false; ADDON.on = false; ADDON.folder = USUAL; ADDON.custom = false; return null; },
     cancelModels: async () => {},
     removeModel: async (id) => { const x = MODELS.find((y) => y.id === id); if (x) x.installed = false; return null; },
     importModels: async () => ({ added: [] }),

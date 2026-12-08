@@ -403,7 +403,7 @@ pub fn run(input: &Path, t: &ToolOptions, opts: &Options, cancel: &AtomicBool, p
     // The plan may need models that the fixed list did not cover.
     let needed: Vec<&str> = stages.iter().flat_map(|s| s.models()).collect();
     if let Some(m) = models::missing(&needed).first() {
-        bail!("The {} model is not installed", m.name);
+        return Err(models::not_installed(m));
     }
     let mut fell_back = false;
     let mut applied: Vec<String> = Vec::new();

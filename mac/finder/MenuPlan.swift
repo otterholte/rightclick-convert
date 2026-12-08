@@ -20,6 +20,22 @@ struct Tool: Decodable, Equatable {
     let label: String
     let group: String?
     let opensApp: Bool
+    /// Part of the AI add-on: left out of the menu until it has been added.
+    let ai: Bool?
+}
+
+/// Whether the AI tools have been added. The app keeps that in a two-line
+/// text file in its Application Support folder: "on" or "off", then the
+/// folder the models are in.
+enum AddonState {
+    static func isOn(_ text: String) -> Bool {
+        let first = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        return first.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{feff}"))) == "on"
+    }
+
+    static func file(home: String) -> URL {
+        URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/RightClick Convert/ai-tools.txt")
+    }
 }
 
 /// `menu.json`, written at build time by `rcc-cli --menu-catalog`, so the Mac
@@ -28,6 +44,8 @@ struct Catalog: Decodable {
     let exts: [String: ExtInfo]
     let kinds: [String: [Target]]
     let tools: [Tool]?
+    /// The entry that opens the app to add the AI tools.
+    let addAi: Tool?
     let toolExts: [String]?
 
     static func load(from url: URL) -> Catalog? {
@@ -45,7 +63,9 @@ indirect enum Entry: Equatable {
 }
 
 enum MenuPlan {
-    static func build(paths: [String], isDirectory: (String) -> Bool, catalog: Catalog) -> [Entry] {
+    /// `aiTools`: the AI add-on has been added. Without it the menu has the
+    /// tools that need nothing extra, and one entry to get the rest.
+    static func build(paths: [String], isDirectory: (String) -> Bool, catalog: Catalog, aiTools: Bool = true) -> [Entry] {
         guard !paths.isEmpty else { return [] }
 
         // Folders: one entry that opens the app with them.
@@ -91,7 +111,12 @@ enum MenuPlan {
         // Image tools work on pictures only, so a mixed selection gets none.
         let toolExts = Set(catalog.toolExts ?? [])
         if let tools = catalog.tools, !tools.isEmpty, exts.allSatisfy(toolExts.contains) {
-            entries.append(.submenu(title: "Image Tools", icon: "tools", entries: toolEntries(tools)))
+            var list = toolEntries(aiTools ? tools : tools.filter { $0.ai != true })
+            if !aiTools, let add = catalog.addAi {
+                list.append(.separator)
+                list.append(toolItem(add))
+            }
+            entries.append(.submenu(title: "Image Tools", icon: "tools", entries: list))
         }
         return entries
     }

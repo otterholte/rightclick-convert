@@ -415,6 +415,113 @@ def tools_tests():
     detail = "downloaded and verified; a changed file is refused" if ok else f"good: {first.returncode} {first.stderr.strip()[:120]} / changed: {second.returncode} {second.stderr.strip()[:120]} kept={kept}"
     results.append(("tools", "tool-model-download-checked", "ok" if ok else "FAIL", detail, time.time() - t0))
 
+    # --- The AI add-on: off until added, kept where the user says ----------
+    names = [m for m in models]
+    if any(m not in have for m in names):
+        results.append(("tools", "addon", "FAIL" if require else "SKIP", "needs every model installed", 0))
+        return
+    where = {}
+    for m in models.values():
+        f = Path(m["path"]) if m.get("path") else Path(engine["modelsDir"]) / m["file"]
+        where[m["file"]] = f if f.exists() else Path(engine["modelsDir"]) / m["file"]
+
+    class Site(Quiet):
+        """Serves each model from wherever it is installed."""
+        def translate_path(self, path):
+            return str(where.get(path.rsplit("/", 1)[-1], OUT / "no-such-file"))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    box = OUT / "addon"
+    if box.exists():
+        shutil.rmtree(box)
+    box.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if k != "RCC_MODELS"}
+    env.update({"RCC_AI_STATE": str(box / "state.txt"), "RCC_MODELS_URL": f"http://127.0.0.1:{server.server_address[1]}",
+                "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"})
+
+    def cli(*args):
+        p = subprocess.run([str(CLI), *map(str, args)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        return p.returncode, p.stdout, p.stderr.strip()
+
+    def status():
+        return json.loads(cli("--ai-tools", "status")[1])
+
+    def record(name, t0, check):
+        try:
+            detail = check() or ""
+            results.append(("tools", name, "ok", detail, time.time() - t0))
+        except Exception as e:  # noqa: BLE001
+            results.append(("tools", name, "FAIL", str(e)[:300], time.time() - t0))
+
+    def off_at_first():
+        st = status()
+        assert not st["on"] and not st["custom"] and st["missingBytes"] > 0, st
+    record("addon-off-until-added", time.time(), off_at_first)
+
+    drive, drive2 = box / "SSK", box / "Second drive"
+    drive.mkdir(); drive2.mkdir()
+    folder = drive / "RightClick Convert AI tools"
+
+    def adds():
+        code, out, err = cli("--ai-tools", "add", "--folder", drive)
+        assert code == 0, err
+        st = status()
+        assert st["on"] and st["custom"] and st["missingBytes"] == 0, st
+        assert Path(st["folder"]) == folder, st["folder"]
+        got = sorted(f.name for f in folder.iterdir() if f.suffix == ".onnx")
+        need = sorted(m["file"] for m in models.values() if not m.get("bundled"))
+        assert got == need, f"in the folder: {got}"
+        assert (box / "state.txt").read_text().splitlines()[0] == "on"
+        return f"{len(got)} models, {sum(f.stat().st_size for f in folder.iterdir()) // 1048576} MB, in the chosen folder"
+    record("addon-adds-everything-to-the-chosen-folder", time.time(), adds)
+
+    def runs_from_there():
+        out = box / "out"
+        out.mkdir(exist_ok=True)
+        p = subprocess.run([str(CLI), "--quiet", "--tool", "upscale-4x", str(src / "small.png"), "--out", str(out)], capture_output=True, text=True, env=env)
+        assert list(out.glob("*.png")), p.stdout[-300:] + p.stderr[-300:]
+    record("addon-tools-run-from-the-chosen-folder", time.time(), runs_from_there)
+    server.shutdown()  # nothing below may download
+
+    def moves():
+        code, out, err = cli("--ai-tools", "move", drive2)
+        assert code == 0, err
+        st = status()
+        new = drive2 / "RightClick Convert AI tools"
+        assert st["on"] and Path(st["folder"]) == new and st["missingBytes"] == 0, st
+        assert not folder.exists(), "the old folder should be gone"
+        return "moved to a second folder without downloading again"
+    record("addon-moves-to-another-folder", time.time(), moves)
+
+    def unplugged():
+        new = drive2 / "RightClick Convert AI tools"
+        away = box / "unplugged"
+        drive2.rename(away)
+        try:
+            st = status()
+            assert st["problem"] and "can't be found" in st["problem"], st
+            out = box / "out2"
+            out.mkdir(exist_ok=True)
+            p = subprocess.run([str(CLI), "--quiet", "--tool", "upscale-4x", str(src / "small.png"), "--out", str(out)], capture_output=True, text=True, env=env)
+            failed = [json.loads(l) for l in p.stdout.splitlines() if l.startswith('{"type":"itemFailed"')]
+            assert failed and "connect it" in failed[0]["error"], p.stdout[-300:]
+            code, _, err = cli("--models", "install", "u2netp")
+            assert code != 0 and "can't be found" in err, f"a download must not start: {code} {err}"
+            assert not new.exists(), "nothing may be recreated where the drive was"
+        finally:
+            away.rename(drive2)
+        assert status()["problem"] is None
+        return "says the folder can't be found and to connect the drive; downloads nothing"
+    record("addon-drive-not-connected-says-so", time.time(), unplugged)
+
+    def removes():
+        code, out, err = cli("--ai-tools", "remove")
+        assert code == 0, err
+        st = status()
+        assert not st["on"] and not st["custom"], st
+        assert not list(drive2.rglob("*.onnx")), "models left behind"
+    record("addon-remove-deletes-the-models", time.time(), removes)
+
 
 def want(groups, g):
     return not groups or g in groups

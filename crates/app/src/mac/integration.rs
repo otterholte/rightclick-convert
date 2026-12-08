@@ -55,3 +55,6 @@ pub fn remove() -> Result<()> {
 fn restart_extension() {
     let _ = Command::new("/usr/bin/killall").arg("RightClickConvertFinder").output();
 }
+
+/// The Finder menu reads whether the AI tools are added each time it opens.
+pub fn refresh_tools() {}

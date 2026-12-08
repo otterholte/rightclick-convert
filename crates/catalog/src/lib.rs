@@ -326,6 +326,8 @@ pub enum ToolGroup {
     Background,
     Restore,
     Metadata,
+    /// Not a tool: the entry that adds the AI tools.
+    Addon,
 }
 
 #[derive(Serialize, Clone, Copy, Debug)]
@@ -340,6 +342,14 @@ pub struct ToolAction {
     pub flat: &'static str,
     /// Opens the window to ask for a size instead of starting straight away.
     pub opens_app: bool,
+}
+
+impl ToolAction {
+    /// Part of the AI add-on (needs downloaded models). Resize and Remove
+    /// Metadata are plain code and always there.
+    pub fn needs_ai(&self) -> bool {
+        matches!(self.group, ToolGroup::Upscale | ToolGroup::Background | ToolGroup::Restore)
+    }
 }
 
 const fn a(id: &'static str, group: ToolGroup, label: &'static str, flat: &'static str, opens_app: bool) -> ToolAction {
@@ -373,6 +383,20 @@ pub fn tool_actions() -> Vec<ToolAction> {
     TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
 }
 
+/// The menu entry that opens the window to add the AI tools.
+pub const ADD_AI_TOOLS: ToolAction = a("ai-tools", ToolGroup::Addon, "Add AI Tools\u{2026}", "Add AI Tools\u{2026}", true);
+
+/// What the right-click menu lists. With the AI add-on: every tool. Without
+/// it: the tools that need nothing extra, and one entry to get the rest.
+pub fn tool_menu(ai: bool) -> Vec<ToolAction> {
+    if ai {
+        return tool_actions();
+    }
+    let mut list: Vec<ToolAction> = tool_actions().into_iter().filter(|t| !t.needs_ai()).collect();
+    list.push(ADD_AI_TOOLS);
+    list
+}
+
 pub fn tool_action(id: &str) -> Option<ToolAction> {
     tool_actions().into_iter().find(|t| t.id == id)
 }
@@ -383,8 +407,71 @@ pub fn tool_group_label(group: ToolGroup) -> Option<&'static str> {
         ToolGroup::Resize => Some("Resize Image"),
         ToolGroup::Upscale => Some("AI Upscale"),
         ToolGroup::Restore => Some("Restore Photo"),
-        ToolGroup::Background | ToolGroup::Metadata => None,
+        ToolGroup::Background | ToolGroup::Metadata | ToolGroup::Addon => None,
     }
+}
+
+// ---------------------------------------------------------- the AI add-on
+//
+// Upscale, Remove Background and Restore Photo are an add-on: off until the
+// user adds them, which downloads their models into a folder of the user's
+// choosing. Whether they are added, and where, is kept in a two-line text
+// file that the app, the Windows menu and the Finder menu can all read
+// without any parser:
+//
+//     on
+//     E:\RightClick Convert AI tools
+
+/// This user's RightClick Convert data folder (no administrator rights).
+pub fn data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RightClick Convert"));
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/RightClick Convert"));
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .map(|d| d.join("rightclick-convert"));
+    base.unwrap_or_else(std::env::temp_dir)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Addon {
+    /// The AI tools have been added and are shown in the menus.
+    pub on: bool,
+    /// Where their models are kept, when not in the usual place.
+    pub folder: Option<std::path::PathBuf>,
+}
+
+/// The file the add-on's state is kept in. `RCC_AI_STATE` moves it (tests).
+pub fn addon_path() -> std::path::PathBuf {
+    match std::env::var_os("RCC_AI_STATE") {
+        Some(p) => p.into(),
+        None => data_dir().join("ai-tools.txt"),
+    }
+}
+
+pub fn parse_addon(text: &str) -> Addon {
+    let mut lines = text.lines().map(|l| l.trim_matches(|c: char| c == '\u{feff}' || c.is_whitespace()));
+    let on = lines.next() == Some("on");
+    let folder = lines.next().filter(|l| !l.is_empty()).map(std::path::PathBuf::from);
+    Addon { on, folder }
+}
+
+/// The add-on's state; off when nothing has been saved.
+pub fn addon() -> Addon {
+    std::fs::read_to_string(addon_path()).map(|t| parse_addon(&t)).unwrap_or_default()
+}
+
+pub fn set_addon(state: &Addon) -> std::io::Result<()> {
+    let path = addon_path();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let folder = state.folder.as_ref().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+    std::fs::write(path, format!("{}\n{}\n", if state.on { "on" } else { "off" }, folder))
 }
 
 /// Package and class of the Windows 11 "Image Tools" entry.
@@ -405,6 +492,31 @@ mod tools_tests {
             assert!(seen.insert(t.id), "duplicate {}", t.id);
             assert!(t.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
         }
+    }
+
+    #[test]
+    fn without_the_addon_the_menu_has_the_plain_tools_and_a_way_to_get_the_rest() {
+        let ids: Vec<&str> = tool_menu(false).iter().map(|t| t.id).collect();
+        assert_eq!(ids, ["resize-50", "resize-1920", "resize", "strip-metadata", "ai-tools"]);
+        assert!(tool_menu(false).last().unwrap().opens_app);
+        let all: Vec<&str> = tool_menu(true).iter().map(|t| t.id).collect();
+        assert!(all.contains(&"upscale-4x") && all.contains(&"remove-bg") && all.contains(&"restore"));
+        assert!(!all.contains(&"ai-tools"));
+        // The entry is not a tool that can be run.
+        assert!(tool_action("ai-tools").is_none());
+    }
+
+    #[test]
+    fn addon_state_is_two_plain_lines() {
+        assert_eq!(parse_addon(""), Addon::default());
+        assert_eq!(parse_addon("off\n\n"), Addon::default());
+        assert_eq!(parse_addon("on\n"), Addon { on: true, folder: None });
+        let a = parse_addon("on\r\nE:\\RightClick Convert AI tools\r\n");
+        assert!(a.on);
+        assert_eq!(a.folder.unwrap().to_string_lossy(), "E:\\RightClick Convert AI tools");
+        // A file from another program's hands (a byte-order mark, nonsense) is "off", never a crash.
+        assert!(parse_addon("\u{feff}on\n/Volumes/SSK/AI\n").on);
+        assert!(!parse_addon("yes please").on);
     }
 
     #[test]

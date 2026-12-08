@@ -3882,6 +3882,7 @@ dependencies = [
  "image",
  "imagequant",
  "jpeg-encoder",
+ "libc",
  "lopdf",
  "ort",
  "oxipng",

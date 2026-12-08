@@ -149,6 +149,7 @@ fn is_permanent(message: &str) -> bool {
         "cannot be combined",
         "at least two",
         "is not installed",
+        "can't be found right now",
         "does not know",
         "cannot convert .",
         "too long to fit",

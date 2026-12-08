@@ -157,6 +157,10 @@
     </div>
     <h3 class="dlg-section">AI image tools</h3>
     <div class="opt">
+      <div class="lbl"><b>AI tools</b><span id="ad-summary">Upscale, Remove Background and Restore Photo. An optional download.</span></div>
+      <button class="btn small" id="ad-open" type="button">Add…</button>
+    </div>
+    <div class="opt">
       <div class="lbl"><b>Run on</b><span id="ai-engine">Checking…</span></div>
       <select class="select" id="set-ai-backend">
         <option value="auto">Automatic</option><option value="gpu">Graphics card</option><option value="cpu">Processor</option>
@@ -169,7 +173,7 @@
       </select>
     </div>
     <div class="opt">
-      <div class="lbl"><b>Ask before downloading a model</b><span>Each AI tool downloads its model once, the first time it is used.</span></div>
+      <div class="lbl"><b>Ask before downloading a missing model</b><span>Adding the AI tools downloads every model at once. This is for one that was removed afterwards.</span></div>
       <label class="switch"><input type="checkbox" id="set-ask-download"><i></i></label>
     </div>
     <div class="models-head"><b>Models</b><span id="models-used"></span><span class="spacer"></span><button class="btn small" id="models-import" type="button">Add from a folder…</button></div>
@@ -177,6 +181,25 @@
     <p class="models-dir">Stored in <span id="models-dir"></span></p>
   </div>
   <div class="dlg-foot"><span id="about">RightClick Convert 1.0</span><span data-mac="Free. Files never leave this Mac.">Free. Files never leave this PC.</span></div>
+</dialog>
+
+<dialog id="addon">
+  <div class="dlg-head"><h2>AI tools</h2><button class="btn small ghost" id="ad-close" type="button">Close</button></div>
+  <div class="dlg-body">
+    <p class="dl-lead" id="ad-lead"></p>
+    <ul class="dl-list" id="ad-what">
+      <li><b>AI Upscale</b><span>Enlarge small or soft pictures</span></li>
+      <li><b>Remove Background</b><span>Cut out the subject</span></li>
+      <li><b>Restore Photo</b><span>Faces, noise and scratches</span></li>
+    </ul>
+    <div class="opt">
+      <div class="lbl"><b id="ad-keep">Keep them in</b><span id="ad-folder" class="path"></span><span id="ad-free"></span></div>
+      <button class="btn small" id="ad-change" type="button">Change…</button>
+    </div>
+    <div id="ad-progress" hidden><div class="overall" id="ad-bar"><i></i></div><p class="hint" id="ad-status"></p></div>
+    <p class="hint err" id="ad-error" hidden></p>
+  </div>
+  <div class="dlg-foot"><span id="ad-size"></span><span class="dl-actions"><button class="btn ghost danger" id="ad-remove" type="button" hidden>Remove AI tools</button><button class="btn ghost" id="ad-cancel" type="button">Not now</button><button class="btn primary" id="ad-go" type="button">Download</button></span></div>
 </dialog>
 
 <dialog id="download">

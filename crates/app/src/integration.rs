@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use rcc_engine::catalog::{
-    all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, tool_actions, tool_group_label, tools_ext,
+    all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, tool_group_label, tool_menu, tools_ext,
     Kind, COMPRESS_KINDS, COMPRESS_PACKAGE, KINDS, SHELL_PACKAGE, TOOLS_PACKAGE,
 };
 use std::path::{Path, PathBuf};
@@ -95,7 +95,7 @@ fn compress_items() -> Vec<Item> {
 fn tools_items() -> Vec<Item> {
     let mut items: Vec<Item> = Vec::new();
     let mut last = None;
-    for (i, t) in tool_actions().into_iter().enumerate() {
+    for (i, t) in tool_menu(rcc_engine::catalog::addon().on).into_iter().enumerate() {
         let args = if t.opens_app { format!("--open --tool {}", t.id) } else { format!("--quick {}", t.id) };
         let new_group = last != Some(t.group);
         last = Some(t.group);
@@ -542,6 +542,26 @@ pub fn install() -> Result<()> {
         unregister_package();
     }
     Ok(())
+}
+
+/// The AI tools were added or removed: bring the classic menu's Image Tools
+/// up to date. (The Windows 11 menu reads the state each time it opens.)
+pub fn refresh_tools() {
+    if store() {
+        return;
+    }
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if hkcu.open_subkey(tools_base("jpg")).is_err() {
+        return;
+    }
+    let exe = exe();
+    let tools_icon = install_dir().join("tools.ico").to_string_lossy().to_string();
+    for (ext, _) in all_exts() {
+        if tools_ext(ext) {
+            let _ = hkcu.delete_subkey_all(tools_base(ext));
+            let _ = write_menu(&hkcu, &tools_base(ext), "Image Tools", &tools_icon, tools_items(), &exe);
+        }
+    }
 }
 
 pub fn remove() -> Result<()> {

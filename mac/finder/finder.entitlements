@@ -2,8 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <!-- macOS only loads sandboxed Finder extensions. This one only builds a
-     menu and opens a rightclickconvert:// link; it never touches files. -->
+     menu and opens a rightclickconvert:// link; it never touches the files
+     you click. The one thing it reads is the app's own settings folder, to
+     know whether the AI tools have been added. -->
 <dict>
 	<key>com.apple.security.app-sandbox</key><true/>
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+	<array>
+		<string>/Library/Application Support/RightClick Convert/</string>
+	</array>
 </dict>
 </plist>

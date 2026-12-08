@@ -13,8 +13,21 @@ class FinderSync: FIFinderSync {
     override init() {
         catalog = Bundle.main.url(forResource: "menu", withExtension: "json").flatMap(Catalog.load)
         super.init()
+        // For bug reports and the build's own checks: can the state be read from inside the sandbox?
+        NSLog("RightClick Convert menu: AI tools: %@", aiToolsAdded() ? "added" : "not added")
         // Every folder, so the menu is there wherever you right-click.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+    }
+
+    /// Read each time the menu opens, so adding the AI tools shows at once.
+    /// The extension is sandboxed: its own home is a container, so the real
+    /// one is looked up, and finder.entitlements allows reading the app's
+    /// folder there (and nothing else).
+    private func aiToolsAdded() -> Bool {
+        guard let dir = getpwuid(getuid())?.pointee.pw_dir else { return false }
+        let file = AddonState.file(home: String(cString: dir))
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+        return AddonState.isOn(text)
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
@@ -24,7 +37,7 @@ class FinderSync: FIFinderSync {
         let entries = MenuPlan.build(paths: paths, isDirectory: { path in
             var dir: ObjCBool = false
             return FileManager.default.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue
-        }, catalog: catalog)
+        }, catalog: catalog, aiTools: aiToolsAdded())
         guard !entries.isEmpty else { return nil }
         actions = [:]
         let menu = NSMenu(title: "")

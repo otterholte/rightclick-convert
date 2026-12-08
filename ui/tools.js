@@ -31,6 +31,11 @@ const Tools = (() => {
     exts: new Set(["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "gif"]),
     available: new Set(["restore", "faces", "denoise", "scratches"]),
   };
+  // The AI add-on: Upscale, Remove Background and Restore Photo are only
+  // there once the user has added them (one download, to a folder they pick).
+  let addon = { on: true };
+  const AI_KINDS = new Set(["upscale", "background", "restore"]);
+  const needsAddon = () => !addon.on && AI_KINDS.has(s.kind) && !(s.kind === "upscale" && s.upModel === "lanczos");
   const usable = (f) => f.kind === "image" && s.exts.has(f.ext);
   const pictures = () => state.files.filter(usable);
   const num = (v) => { const n = Math.round(Number(v)); return n > 0 ? n : null; };
@@ -88,12 +93,13 @@ const Tools = (() => {
   }
   const change = (fn) => (v) => { resetResults(); fn(v); save(); render(); };
   function save() {
-    const keep = (({ exts, available, ...rest }) => rest)(s);
+    const keep = (({ exts, available, fresh, ...rest }) => rest)(s);
     localStorage.setItem("rcc.tools", JSON.stringify(keep));
   }
   function load() {
     try { Object.assign(s, JSON.parse(localStorage.getItem("rcc.tools") || "{}")); } catch {}
     if (!KINDS.some((k) => k.id === s.kind)) s.kind = "upscale";
+    s.fresh = !localStorage.getItem("rcc.tools");
   }
 
   function renderPanel() {
@@ -105,6 +111,11 @@ const Tools = (() => {
     for (const k of KINDS) list.append(el("button", { class: "chip", type: "button", "aria-pressed": String(k.id === s.kind), onclick: () => change((v) => (s.kind = v))(k.id) }, k.label));
     pane.append(el("div", { class: "group" }, el("h3", {}, "Tool"), list, el("p", { class: "hint" }, KINDS.find((k) => k.id === s.kind).hint)));
 
+    if (needsAddon()) {
+      pane.append(el("div", { class: "group addon-note" }, el("h3", {}, "An optional add-on"),
+        el("p", { class: "hint" }, `${KINDS.find((k) => k.id === s.kind).label} is one of the AI tools. They are a one-time download of about ${mb(addon.totalBytes || 0)}, kept in a folder you choose. After that they work without the internet, and your pictures never leave this computer.`),
+        el("button", { class: "btn", type: "button", onclick: () => openAddon() }, "Add AI tools…")));
+    }
     if (s.kind === "resize") {
       const g = el("div", { class: "group" }, el("h3", {}, "Size"),
         seg([{ id: "percent", label: "Percentage" }, { id: "size", label: "Fit within" }], s.resizeMode, change((v) => (s.resizeMode = v))));
@@ -170,10 +181,11 @@ const Tools = (() => {
     go.className = "btn primary big";
     go.disabled = n === 0 || !!bad;
     const verb = { resize: "Resize", upscale: "Upscale", background: "Remove background from", restore: "Restore", metadata: "Clean" }[s.kind];
-    go.textContent = n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
-    why.hidden = !(bad || n === 0);
+    go.textContent = needsAddon() ? "Add AI tools…" : n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
+    if (needsAddon()) go.disabled = false;
+    why.hidden = !(bad || n === 0) || needsAddon();
     why.textContent = bad || "Image tools work on pictures.";
-    $("btn-preview").hidden = n === 0 || s.kind === "resize" || s.kind === "metadata";
+    $("btn-preview").hidden = n === 0 || s.kind === "resize" || s.kind === "metadata" || needsAddon();
     $("btn-preview").disabled = !!bad;
   }
 
@@ -185,6 +197,8 @@ const Tools = (() => {
       const frac = e.total ? e.done / e.total : 0;
       $("dl-bar").firstElementChild.style.width = Math.round(frac * 100) + "%";
       $("dl-status").textContent = `${e.name} · ${mb(e.done)} of ${mb(e.total)}`;
+      $("ad-bar").firstElementChild.style.width = Math.round(frac * 100) + "%";
+      $("ad-status").textContent = `${e.name} · ${mb(e.done)} of ${mb(e.total)}`;
       for (const row of document.querySelectorAll(`[data-model="${e.id}"] .m-state`)) row.textContent = Math.round((100 * e.have) / e.bytes) + "%";
       return;
     }
@@ -197,6 +211,11 @@ const Tools = (() => {
   }
   /** Make sure the models for a job are here, asking first. Resolves true to go ahead. */
   async function ensure(paths, opts) {
+    // Without the add-on, offer all of it in one go instead of one model at a time.
+    if (needsAddon()) {
+      if (!(await openAddon())) return false;
+      if (!paths.length) return false;
+    }
     const need = await B.toolNeeds(paths, opts);
     if (need.problem) { showProblem(need.problem); return false; }
     if (!need.missing.length) return true;
@@ -230,6 +249,96 @@ const Tools = (() => {
     const why = $("why");
     why.hidden = false; why.textContent = text; why.classList.add("err");
     setTimeout(() => why.classList.remove("err"), 8000);
+  }
+
+  // ------------------------------------------------------- the AI add-on
+  async function refreshAddon() {
+    try { addon = await B.addonStatus(); } catch { addon = { on: true }; }
+    const sum = $("ad-summary");
+    if (sum) {
+      sum.textContent = addon.problem ? addon.problem
+        : addon.on ? `Added. ${mb(addon.totalBytes - addon.missingBytes)} in ${addon.folder}`
+        : `Upscale, Remove Background and Restore Photo. An optional download of about ${mb(addon.totalBytes)}.`;
+      sum.classList.toggle("err", !!addon.problem);
+      $("ad-open").textContent = addon.on ? "Manage…" : "Add…";
+    }
+    return addon;
+  }
+  /** The add-on window. Resolves true once the AI tools are there. */
+  async function openAddon() {
+    await refreshAddon();
+    const d = $("addon");
+    let chosen, busy = false, where = { folder: addon.folder, freeBytes: addon.freeBytes };
+    const show = () => {
+      const on = addon.on, need = addon.missingBytes;
+      $("ad-lead").textContent = on
+        ? "The AI tools are added. Right-click a picture and look under Image Tools. They run on this computer: no internet needed, and your pictures are never uploaded."
+        : "Upscale, Remove Background and Restore Photo are an optional add-on. One download and they are yours: they run on this computer, work without the internet, and your pictures are never uploaded.";
+      $("ad-what").hidden = on;
+      $("ad-folder").textContent = where.folder; $("ad-folder").title = where.folder;
+      const room = (n) => (n >= 10 * 1073741824 ? Math.round(n / 1073741824) + " GB" : mb(n));
+      $("ad-free").textContent = addon.problem && on ? "" : where.freeBytes != null ? `${room(where.freeBytes)} free there` : "";
+      $("ad-keep").textContent = on ? "Kept in" : "Keep them in";
+      $("ad-change").textContent = on ? "Move…" : "Change…";
+      $("ad-change").disabled = busy;
+      $("ad-size").textContent = on ? `${mb(addon.totalBytes - need)} on disk` : `${mb(need)} to download`;
+      $("ad-remove").hidden = !on || busy;
+      $("ad-cancel").textContent = busy ? "Cancel" : on ? "Done" : "Not now";
+      $("ad-go").hidden = on && !need;
+      $("ad-go").disabled = busy;
+      $("ad-go").textContent = on ? `Download the missing ${mb(need)}` : `Download ${mb(need)} and add`;
+      if (addon.problem && !busy) { $("ad-error").hidden = false; $("ad-error").textContent = addon.problem; }
+    };
+    $("ad-progress").hidden = true; $("ad-error").hidden = true;
+    show();
+    return new Promise((resolve) => {
+      const finish = () => { d.close(); render(); resolve(addon.on && !addon.missingBytes); };
+      $("ad-change").onclick = async () => {
+        const folder = await B.pickFolder(addon.on ? "Choose where to move the AI tools" : "Choose where to keep the AI tools");
+        if (!folder) return;
+        $("ad-error").hidden = true;
+        if (addon.on) {
+          busy = true; show();
+          $("ad-progress").hidden = false; $("ad-bar").firstElementChild.style.width = "100%"; $("ad-status").textContent = "Moving…";
+          const err = await B.addonMove(folder);
+          busy = false; $("ad-progress").hidden = true;
+          await refreshAddon();
+          where = { folder: addon.folder, freeBytes: addon.freeBytes };
+          if (err) { $("ad-error").hidden = false; $("ad-error").textContent = err; }
+        } else {
+          chosen = folder;
+          where = await B.addonWhere(folder);
+        }
+        show();
+      };
+      $("ad-go").onclick = async () => {
+        busy = true; show();
+        $("ad-error").hidden = true; $("ad-progress").hidden = false;
+        $("ad-bar").firstElementChild.style.width = "0%"; $("ad-status").textContent = "Starting…";
+        const r = await new Promise((res) => { downloadWaiter = res; B.addonAdd(chosen || null); });
+        busy = false; $("ad-progress").hidden = true;
+        await refreshAddon();
+        where = { folder: addon.folder, freeBytes: addon.freeBytes };
+        if (r.type === "failed") { $("ad-error").hidden = false; $("ad-error").textContent = r.error || "The download failed."; }
+        show();
+        render();
+        if (r.type === "failed") $("ad-go").textContent = "Try again";
+      };
+      $("ad-remove").onclick = async () => {
+        if ($("ad-remove").dataset.sure !== "1") { $("ad-remove").dataset.sure = "1"; $("ad-remove").textContent = "Delete the AI tools?"; return; }
+        delete $("ad-remove").dataset.sure; $("ad-remove").textContent = "Remove AI tools";
+        const err = await B.addonRemove();
+        await refreshAddon();
+        where = { folder: addon.folder, freeBytes: addon.freeBytes };
+        if (err) { $("ad-error").hidden = false; $("ad-error").textContent = err; }
+        show();
+      };
+      $("ad-cancel").onclick = () => { if (busy) B.cancelModels(); else finish(); };
+      $("ad-close").onclick = () => $("ad-cancel").onclick();
+      d.oncancel = (e) => { e.preventDefault(); $("ad-cancel").onclick(); };
+      delete $("ad-remove").dataset.sure; $("ad-remove").textContent = "Remove AI tools";
+      if (!d.open) d.showModal();
+    });
   }
 
   // The list in Settings.
@@ -300,10 +409,21 @@ const Tools = (() => {
       const ids = new Set(cat.actions.map((a) => a.id));
       s.available = new Set(["restore", "faces", "denoise", "scratches"].filter((r) => ids.has(r === "restore" ? "restore" : "restore-" + r)));
     } catch {}
+    await refreshAddon();
+    // Someone new to the tools starts on one that works straight away.
+    if (s.fresh && !addon.on) s.kind = "resize";
+    $("ad-open").onclick = async () => { await openAddon(); renderModels(); refreshAddon(); };
     wirePreview();
   }
   /** Opened from the right-click menu on a tool that asks for a size. */
   function open(id) {
+    if (id === "ai-tools") {
+      // "Add AI Tools…" in the right-click menu.
+      state.mode = "tools";
+      if (!AI_KINDS.has(s.kind)) s.kind = "upscale";
+      setTimeout(openAddon, 250);
+      return;
+    }
     if (id === "resize") { s.kind = "resize"; s.resizeMode = "size"; }
     else if (id === "upscale") { s.kind = "upscale"; s.upSize = "custom"; }
     else return;
@@ -311,5 +431,5 @@ const Tools = (() => {
     setTimeout(() => document.querySelector("#pane-tools .px-field input")?.focus(), 200);
   }
 
-  return { s, usable, pictures, options, planFor, jobs, renderPanel, refreshFoot, ensure, renderModels, init, open, problem };
+  return { s, usable, pictures, options, planFor, jobs, renderPanel, refreshFoot, ensure, renderModels, init, open, problem, openAddon, needsAddon };
 })();

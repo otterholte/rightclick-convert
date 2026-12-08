@@ -158,6 +158,9 @@ pub fn uninstall() {
     }
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let _ = hkcu.delete_subkey_all(UNINSTALL_KEY);
+    // The AI tools may be in a folder the user chose (another drive): take
+    // the models out of it too. Anything else in that folder stays.
+    let _ = rcc_engine::tools::addon::remove();
     for var in ["APPDATA", "LOCALAPPDATA"] {
         if let Some(base) = std::env::var_os(var) {
             let _ = std::fs::remove_dir_all(PathBuf::from(base).join("RightClick Convert"));

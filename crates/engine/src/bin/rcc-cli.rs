@@ -7,6 +7,7 @@
 //!   rcc-cli --tool remove-bg --background "#ffffff" photo.jpg
 //!   rcc-cli --tool resize --width 1200 photo.jpg
 //!   rcc-cli --models list | install ID...|all | remove ID... | import FOLDER
+//!   rcc-cli --ai-tools status | add [--folder DIR] | move DIR|default | use DIR | remove
 //!   rcc-cli --plan photo.jpg      what Automatic Restoration would do
 //!   rcc-cli --engine-info
 
@@ -85,6 +86,10 @@ fn main() {
                 println!("{info}");
                 return;
             }
+            "--ai-tools" => {
+                let rest: Vec<String> = args.collect();
+                std::process::exit(addon_command(&rest));
+            }
             "--models" => {
                 let rest: Vec<String> = args.collect();
                 std::process::exit(models_command(&rest));
@@ -108,17 +113,18 @@ fn main() {
                     kinds.insert(key, serde_json::json!(list(targets_for_kind(kind))));
                 }
                 // Image tools: the same list for every picture type.
-                let tools: Vec<serde_json::Value> = rcc_engine::catalog::tool_actions()
-                    .iter()
-                    .map(|t| {
-                        serde_json::json!({
-                            "id": t.id, "label": t.label, "flat": t.flat, "opensApp": t.opens_app,
-                            "group": rcc_engine::catalog::tool_group_label(t.group),
-                        })
+                // Every tool, marked when it belongs to the AI add-on; the
+                // Finder menu leaves those out until the add-on is there.
+                let tool = |t: &rcc_engine::catalog::ToolAction| {
+                    serde_json::json!({
+                        "id": t.id, "label": t.label, "flat": t.flat, "opensApp": t.opens_app, "ai": t.needs_ai(),
+                        "group": rcc_engine::catalog::tool_group_label(t.group),
                     })
-                    .collect();
+                };
+                let tools: Vec<serde_json::Value> = rcc_engine::catalog::tool_actions().iter().map(tool).collect();
+                let add_ai = tool(&rcc_engine::catalog::ADD_AI_TOOLS);
                 let tool_exts: Vec<&str> = all_exts().into_iter().map(|(e, _)| e).filter(|e| rcc_engine::catalog::tools_ext(e)).collect();
-                println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds, "tools": tools, "toolExts": tool_exts }));
+                println!("{}", serde_json::json!({ "exts": exts, "kinds": kinds, "tools": tools, "addAi": add_ai, "toolExts": tool_exts }));
                 return;
             }
             // The Microsoft Store package's AppxManifest.xml (scripts\make_store.ps1).
@@ -192,6 +198,55 @@ fn main() {
 
 fn tool(opts: &mut Options) -> &mut ToolOptions {
     opts.tool.get_or_insert_with(ToolOptions::default)
+}
+
+/// `--ai-tools status | add [--folder DIR] | move DIR|default | use DIR | remove`
+fn addon_command(args: &[String]) -> i32 {
+    use rcc_engine::tools::addon;
+    let done = |r: anyhow::Result<()>| match r {
+        Ok(()) => {
+            println!("{}", serde_json::to_string_pretty(&addon::status()).unwrap());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e:#}");
+            1
+        }
+    };
+    match args.first().map(String::as_str) {
+        Some("status") | None => done(Ok(())),
+        Some("add") => {
+            let folder = args.iter().position(|a| a == "--folder").and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from);
+            let cancel = AtomicBool::new(false);
+            let shown = std::sync::atomic::AtomicU64::new(u64::MAX);
+            done(addon::add(folder.as_deref(), &cancel, &|m, _have, got, total| {
+                let pct = if total > 0 { got * 100 / total } else { 100 };
+                if shown.swap(pct, std::sync::atomic::Ordering::Relaxed) != pct {
+                    println!("{}", serde_json::json!({ "type": "download", "model": m.id, "percent": pct }));
+                }
+            }))
+        }
+        Some("move") => match args.get(1).map(String::as_str) {
+            Some("default") => done(addon::set_folder(None).map(|_| ())),
+            Some(dir) => done(addon::set_folder(Some(std::path::Path::new(dir))).map(|_| ())),
+            None => {
+                eprintln!("Which folder?");
+                2
+            }
+        },
+        Some("use") => match args.get(1) {
+            Some(dir) => done(addon::use_folder(std::path::Path::new(dir))),
+            None => {
+                eprintln!("Which folder?");
+                2
+            }
+        },
+        Some("remove") => done(addon::remove()),
+        Some(other) => {
+            eprintln!("Unknown AI tools command {other}");
+            2
+        }
+    }
 }
 
 /// `--models list | install ID...|all | remove ID... | import FOLDER`

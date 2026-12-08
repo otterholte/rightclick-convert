@@ -365,3 +365,8 @@ dialog.preview { width: min(860px, calc(100vw - 48px)); }
 .pv-line { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
 .pv-tag { position: absolute; top: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #fff; font: 600 12px/1.4 var(--font); }
 .pv-tag.before { left: 10px; } .pv-tag.after { right: 10px; }
+
+/* The AI add-on. */
+#addon .lbl .path { overflow-wrap: anywhere; user-select: text; }
+.addon-note { display: grid; gap: 10px; justify-items: start; }
+.addon-note .hint, .addon-note h3 { margin: 0; }

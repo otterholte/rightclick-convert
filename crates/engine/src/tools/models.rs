@@ -66,21 +66,18 @@ impl Model {
     }
 }
 
-/// Where downloaded models are kept: per user, no administrator rights.
+/// Where downloaded models are kept: the folder the user chose when adding
+/// the AI tools, or else a per-user folder. No administrator rights.
 pub fn models_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("RCC_MODELS") {
         return PathBuf::from(p);
     }
-    #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("RightClick Convert"));
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/RightClick Convert"));
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        .map(|d| d.join("rightclick-convert"));
-    base.unwrap_or_else(std::env::temp_dir).join("models")
+    crate::catalog::addon().folder.unwrap_or_else(default_dir)
+}
+
+/// The usual place, when the user has not chosen one.
+pub fn default_dir() -> PathBuf {
+    crate::catalog::data_dir().join("models")
 }
 
 /// Models that came with the app (the complete offline package): a `models`
@@ -105,6 +102,11 @@ pub fn installed_path(m: &Model) -> Option<PathBuf> {
         .find(|p| std::fs::metadata(p).map(|md| md.len() == m.bytes).unwrap_or(false))
 }
 
+/// Came with the app, so it is never downloaded or removed.
+pub fn is_bundled(m: &Model) -> bool {
+    std::fs::metadata(bundled_dir().join(&m.file)).map(|md| md.len() == m.bytes).unwrap_or(false)
+}
+
 pub fn is_installed(id: &str) -> bool {
     model(id).ok().and_then(installed_path).is_some()
 }
@@ -112,7 +114,16 @@ pub fn is_installed(id: &str) -> bool {
 /// The path of a model that must already be installed.
 pub fn require(id: &str) -> Result<PathBuf> {
     let m = model(id)?;
-    installed_path(m).ok_or_else(|| anyhow!("The {} model is not installed", m.name))
+    installed_path(m).ok_or_else(|| not_installed(m))
+}
+
+/// Why a model that is needed is not here: its drive is not connected, or
+/// it was never downloaded.
+pub fn not_installed(m: &Model) -> anyhow::Error {
+    match super::addon::storage_problem() {
+        Some(problem) => anyhow!(problem),
+        None => anyhow!("The {} model is not installed", m.name),
+    }
 }
 
 /// The models in `ids` that still have to be downloaded.

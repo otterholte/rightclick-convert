@@ -8,7 +8,7 @@
 #![allow(non_snake_case)]
 
 use rcc_catalog::{
-    compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, targets_for_kind, tool_actions,
+    compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, targets_for_kind, tool_menu,
     tools_ext, Kind, ShellClass, ToolAction,
 };
 use std::ffi::c_void;
@@ -158,7 +158,8 @@ fn compress_actions() -> Vec<Action> {
 fn tool_list() -> Vec<Action> {
     let mut list = Vec::new();
     let mut last = None;
-    for t in tool_actions() {
+    // Read each time the menu opens, so adding the AI tools shows at once.
+    for t in tool_menu(rcc_catalog::addon().on) {
         if last.is_some_and(|g| g != t.group) {
             list.push(Action::Separator);
         }

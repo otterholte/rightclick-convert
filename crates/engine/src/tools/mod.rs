@@ -2,6 +2,7 @@
 //! and metadata removal. Like the converter, nothing here has a UI and
 //! nothing is ever sent anywhere: models run on this computer.
 
+pub mod addon;
 pub mod analyze;
 pub mod background;
 pub mod faces;
@@ -269,6 +270,10 @@ pub fn engine_info() -> EngineInfo {
 /// `progress` gets the model, bytes so far for it, and (done, total) bytes
 /// over the whole set.
 pub fn install(ids: &[&str], cancel: &AtomicBool, progress: &(dyn Fn(&models::Model, u64, u64, u64) + Sync)) -> Result<()> {
+    // Never start filling a folder whose drive is not connected.
+    if let Some(problem) = addon::storage_problem() {
+        bail!(problem);
+    }
     let todo = models::missing(ids);
     let total: u64 = todo.iter().map(|m| m.bytes).sum();
     let mut before = 0u64;
@@ -290,7 +295,7 @@ pub fn run_one(input: &Path, opts: &Options, cancel: &AtomicBool, progress: &(dy
         runtime::check()?;
         let missing = models::missing(&t.models());
         if let Some(m) = missing.first() {
-            bail!("The {} model is not installed", m.name);
+            return Err(models::not_installed(m));
         }
     }
     match t.tool {

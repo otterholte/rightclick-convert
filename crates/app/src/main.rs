@@ -313,7 +313,7 @@ fn needs(missing: &[&'static models::Model]) -> Vec<ModelNeed> {
 fn tool_catalog() -> serde_json::Value {
     let actions: Vec<serde_json::Value> = catalog::tool_actions()
         .iter()
-        .map(|t| serde_json::json!({ "id": t.id, "label": t.label, "flat": t.flat, "group": t.group, "opensApp": t.opens_app }))
+        .map(|t| serde_json::json!({ "id": t.id, "label": t.label, "flat": t.flat, "group": t.group, "opensApp": t.opens_app, "ai": t.needs_ai() }))
         .collect();
     let exts: Vec<&str> = catalog::all_exts().into_iter().map(|(e, _)| e).filter(|e| catalog::tools_ext(e)).collect();
     serde_json::json!({ "actions": actions, "exts": exts })
@@ -327,7 +327,7 @@ fn tool_needs(paths: Vec<String>, options: Options) -> serde_json::Value {
     if !t.uses_ai() {
         return serde_json::json!({ "missing": [], "bytes": 0 });
     }
-    let problem = tools::runtime::check().err().map(|e| e.to_string());
+    let problem = tools::runtime::check().err().map(|e| e.to_string()).or_else(tools::addon::storage_problem);
     let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let missing = models::missing(&t.models_for(&inputs));
     let bytes: u64 = missing.iter().map(|m| m.bytes).sum();
@@ -336,7 +336,68 @@ fn tool_needs(paths: Vec<String>, options: Options) -> serde_json::Value {
 
 #[tauri::command(async)]
 fn models_status() -> serde_json::Value {
-    serde_json::json!({ "models": models::status(), "engine": tools::engine_info() })
+    serde_json::json!({ "models": models::status(), "engine": tools::engine_info(), "addon": tools::addon::status() })
+}
+
+// ---------------------------------------------------------- the AI add-on
+
+#[tauri::command(async)]
+fn addon_status() -> tools::addon::Status {
+    tools::addon::status()
+}
+
+/// Where the models would go if the user picked `chosen`, and the room there.
+#[tauri::command(async)]
+fn addon_where(chosen: Option<String>) -> serde_json::Value {
+    let folder = match chosen {
+        Some(c) => tools::addon::folder_in(Path::new(&c)),
+        None => models::default_dir(),
+    };
+    serde_json::json!({ "folder": folder, "freeBytes": tools::addon::free_bytes(&folder) })
+}
+
+/// Add the AI tools: download everything into `folder` (the usual place
+/// when `None`) and switch them on. Progress arrives as `models-event`.
+#[tauri::command]
+fn addon_add(app: AppHandle, state: tauri::State<AppState>, folder: Option<String>) {
+    let stop = state.stop_download.clone();
+    stop.store(false, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let last = Mutex::new(std::time::Instant::now());
+        let result = tools::addon::add(folder.as_deref().map(Path::new), &stop, &|m, have, done, total| {
+            let mut last = last.lock().unwrap();
+            if last.elapsed().as_millis() < 100 && have < m.bytes {
+                return;
+            }
+            *last = std::time::Instant::now();
+            let _ = app.emit("models-event", serde_json::json!({ "type": "progress", "id": m.id, "name": m.name, "have": have, "bytes": m.bytes, "done": done, "total": total }));
+        });
+        if result.is_ok() {
+            integration::refresh_tools();
+        }
+        let _ = app.emit(
+            "models-event",
+            match result {
+                Ok(()) => serde_json::json!({ "type": "done" }),
+                Err(e) if stop.load(Ordering::Relaxed) => serde_json::json!({ "type": "cancelled", "error": e.to_string() }),
+                Err(e) => serde_json::json!({ "type": "failed", "error": format!("{e:#}") }),
+            },
+        );
+    });
+}
+
+/// Move the models to another folder (`None`: back to the usual place).
+#[tauri::command(async)]
+fn addon_move(folder: Option<String>) -> Option<String> {
+    tools::addon::set_folder(folder.as_deref().map(Path::new)).err().map(|e| format!("{e:#}"))
+}
+
+/// Take the AI tools off and delete their models.
+#[tauri::command(async)]
+fn addon_remove() -> Option<String> {
+    let r = tools::addon::remove().err().map(|e| format!("{e:#}"));
+    integration::refresh_tools();
+    r
 }
 
 /// Download models; progress arrives as `models-event`.
@@ -721,6 +782,9 @@ fn quick_download(state: tauri::State<Arc<QuickState>>, ok: bool) {
 fn quick_models(st: &QuickState, opts: &Options, files: &[PathBuf]) -> Result<bool, String> {
     let Some(t) = opts.tool.as_ref().filter(|t| t.uses_ai()) else { return Ok(true) };
     tools::runtime::check().map_err(|e| e.to_string())?;
+    if let Some(problem) = tools::addon::storage_problem() {
+        return Err(problem);
+    }
     let missing = models::missing(&t.models_for(files));
     if missing.is_empty() {
         return Ok(true);
@@ -772,6 +836,16 @@ fn quick_close(app: AppHandle, state: tauri::State<Arc<QuickState>>) {
 #[tauri::command]
 fn open_app(state: tauri::State<Arc<QuickState>>) {
     spawn_self(&["--open"], &state.files);
+}
+
+/// This right-click action is an AI tool, the AI tools have not been added,
+/// and what it needs is not here either.
+fn needs_addon(action: &str, files: &[PathBuf]) -> bool {
+    if catalog::addon().on || !catalog::tool_action(action).is_some_and(|t| t.needs_ai()) {
+        return false;
+    }
+    let (opts, _) = quick_options(action, files);
+    opts.tool.as_ref().is_some_and(|t| !models::missing(&t.models_for(files)).is_empty())
 }
 
 fn run_quick(action: String, files: Vec<PathBuf>) {
@@ -926,7 +1000,7 @@ fn run_app(files: Vec<PathBuf>, target_size: bool, tool: Option<String>) {
         .invoke_handler(tauri::generate_handler![
             inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu,
             finish_onboarding, set_desktop_shortcut, tool_catalog, tool_needs, tool_preview, models_status, models_install,
-            models_cancel, models_remove, models_import
+            models_cancel, models_remove, models_import, addon_status, addon_where, addon_add, addon_move, addon_remove
         ])
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -1032,7 +1106,14 @@ fn main() {
                     None => return,
                 }
             };
-            run_quick(action, files);
+            // An AI tool from a menu drawn before the add-on was removed (or
+            // that could not read its state): offer the add-on instead of
+            // downloading piecemeal.
+            if needs_addon(&action, &files) {
+                run_app(files, false, Some(catalog::ADD_AI_TOOLS.id.to_string()));
+            } else {
+                run_quick(action, files);
+            }
         }
         Mode::Open { files, gathered, target_size, tool } => {
             if gathered || files.len() != 1 {
