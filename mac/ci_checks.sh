@@ -98,8 +98,8 @@ if [ -d "$ROOT/models-out" ]; then
   open "$(link --quick remove-bg -- "$E2E/Portrait.jpg")"
   sleep 2; shot toast-tool
   wait_for 240 test -f "$E2E/Portrait-no-background.png" && pass "Remove Background from the menu link (AI engine loaded from inside the app)" || fail "Remove Background: $(ls "$E2E")"
-  open "$(link --quick restore-faces -- "$E2E/Portrait.jpg")"
-  wait_for 240 test -f "$E2E/Portrait-faces-enhanced.jpg" && pass "Enhance Faces from the menu link (models read from the folder the add-on names)" || fail "Enhance Faces: $(ls "$E2E")"
+  open "$(link --quick restore-denoise -- "$E2E/Portrait.jpg")"
+  wait_for 240 test -f "$E2E/Portrait-denoised.jpg" && pass "Remove Noise from the menu link (models read from the folder the add-on names)" || fail "Remove Noise: $(ls "$E2E")"
 fi
 
 open "$(link --quick jpg -- "$E2E/Beach Trip & Co (PNG).png")"
