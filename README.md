@@ -107,17 +107,17 @@ Right-click one picture or a whole selection and choose **Image Tools**. **Resiz
 | --- | --- |
 | 🔍 **AI Upscale** | Makes a picture 2× or 4× larger and sharper. **4× High Quality** for more detail, **Enhance Artwork** for illustrations, or any size you type in. |
 | ✂️ **Remove Background** | Cuts out the subject and saves a transparent PNG, or puts it on a colour you choose. |
-| 🧑 **Restore Photo** | **Automatic Restoration** looks at the photo and fixes only what it needs. Or pick one: **Enhance Faces**, **Remove Noise**, **Repair Scratches**, **Colorize Black & White**. |
+| 🧑 **Restore Photo** | **Enhance Faces**, **Remove Noise**, **Repair Scratches** and **Colorize Black & White**. |
 | 📐 **Resize Image** | Half size, fit in 1920 pixels, or a size you choose. |
 | 🏷️ **Remove Metadata** | Takes out the camera, date and location details, without touching the picture itself. |
 
 <img src="docs/img/upscale.jpg" width="860" alt="A small photo enlarged four times: without AI it is blurry, with AI Upscale it is sharp">
 
-<img src="docs/img/restore.jpg" width="860" alt="An old scratched photo, the same photo with scratches repaired, and after Automatic Restoration">
+<img src="docs/img/restore.jpg" width="860" alt="An old scratched photo and the same photo with its scratches repaired">
 
 **Adding the free AI tools.** They cost nothing, with no account and no limits; they are separate only so that RightClick Convert stays a small download for people who just want to convert and compress. **Add Free AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 1.8 GB, into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
 
-<sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-restored.jpg` and so on. Originals are never changed.</sub>
+<sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-colorized.jpg` and so on. Originals are never changed.</sub>
 
 ## Install
 

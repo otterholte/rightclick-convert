@@ -375,9 +375,11 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
     a("strip-metadata", ToolGroup::Metadata, "Remove Metadata", "Remove Metadata", false),
 ];
 
-/// Tools that are not ready to use in this build (their model is not
-/// published yet). They are left out of every menu.
-pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur"];
+/// Tools left out of every menu: Sharpen Blur because its model is not
+/// published yet; Automatic Restoration because on real old photos it did
+/// not do a good enough job (Eli's call, 2026-12-07). The engine and
+/// `rcc-cli --tool restore` still have it.
+pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore"];
 
 pub fn tool_actions() -> Vec<ToolAction> {
     TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
@@ -500,7 +502,8 @@ mod tools_tests {
         assert_eq!(ids, ["resize-50", "resize-1920", "resize", "strip-metadata", "ai-tools"]);
         assert!(tool_menu(false).last().unwrap().opens_app);
         let all: Vec<&str> = tool_menu(true).iter().map(|t| t.id).collect();
-        assert!(all.contains(&"upscale-4x") && all.contains(&"remove-bg") && all.contains(&"restore"));
+        assert!(all.contains(&"upscale-4x") && all.contains(&"remove-bg") && all.contains(&"restore-colorize"));
+        assert!(!all.contains(&"restore"));
         assert!(!all.contains(&"ai-tools"));
         // The entry is not a tool that can be run.
         assert!(tool_action("ai-tools").is_none());

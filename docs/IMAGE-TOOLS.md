@@ -14,7 +14,7 @@ Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
 ├─ AI Upscale        2× Fast · 4× Standard · 4× High Quality · Enhance Artwork · Custom Resolution…
 ├─ Remove Background
-├─ Restore Photo     Automatic Restoration · Enhance Faces · Remove Noise · Repair Scratches · Colorize Black & White
+├─ Restore Photo     Enhance Faces · Remove Noise · Repair Scratches · Colorize Black & White
 └─ Remove Metadata
 ```
 
@@ -139,7 +139,11 @@ Why not the alternatives in the brief:
 - Output is limited to 250 megapixels and to what the chosen format allows; a
   request beyond that is reduced and the result says so.
 
-### Automatic Restoration
+### Automatic Restoration (not in the menu)
+
+Taken out of the menu on 2026-12-07: on real old photos it did not do a good
+enough job (see the test photos). The engine still has it, for `rcc-cli --tool
+restore` and `--plan`, in case it comes back. What it does:
 
 The photo is measured first, and a stage runs only when its measurement is clearly
 on the wrong side:
