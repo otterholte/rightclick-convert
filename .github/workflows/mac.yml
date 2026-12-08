@@ -10,6 +10,10 @@ on:
     branches: [main, mac-version, 'ccr-**']
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   models:
     uses: ./.github/workflows/models.yml
@@ -64,6 +68,12 @@ jobs:
           RCC_TEST_REQUIRE_MODELS: 1
           RCC_NO_GPU: 1
         run: python3 scripts/run_tests.py tools
+
+      - name: Timings on this machine
+        env:
+          RCC_CLI: ${{ github.workspace }}/target/aarch64-apple-darwin/release/rcc-cli
+          RCC_MODELS: ${{ github.workspace }}/models-out
+        run: python3 scripts/bench.py --runs 3
 
       - name: Installed app, Finder extension and right-click hand-over
         if: always()

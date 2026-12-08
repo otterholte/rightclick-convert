@@ -27,17 +27,33 @@ foreach ($f in 'rightclick-convert.exe', 'rcc_shell.dll', 'ffmpeg.exe', 'pdfium.
 "  installed size: {0:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB)
 
 "== Right-click menu"
-$p = Start-Process $exe -ArgumentList '--install-menu' -PassThru -Wait
-"  --install-menu exit code $($p.ExitCode) (the Windows 11 menu needs a desktop Windows; the classic menu is checked here)"
 $shell = 'HKCU:\Software\Classes\SystemFileAssociations\.jpg\shell'
-Check (Test-Path "$shell\RightClickConvertTools") 'JPG files have the Image Tools menu'
+$p = Start-Process $exe -ArgumentList '--install-menu' -PassThru -Wait
+Check ($p.ExitCode -eq 0) "--install-menu finished (exit code $($p.ExitCode))"
+$packages = @(Get-AppxPackage -Name 'RightClickConvert.*')
+$packages | ForEach-Object { "  Windows 11 menu package: $($_.Name) $($_.Version)" }
+if ($packages.Name -contains 'RightClickConvert.Tools') {
+  Pass 'Windows registered the Image Tools entry for the Windows 11 menu'
+  Check (($packages.Name -contains 'RightClickConvert.Menu') -and ($packages.Name -contains 'RightClickConvert.Compress')) 'Convert and Compress are registered next to it'
+  Check (-not (Test-Path "$shell\RightClickConvertTools")) 'no second copy in the classic menu'
+} else {
+  '  (this PC does not allow the Windows 11 menu package, so the classic menu is used)'
+}
+
+# The classic menu (Show more options, Windows 10): what PCs get when the
+# Windows 11 entry cannot be registered. RCC_CLASSIC_MENU asks for it.
+$env:RCC_CLASSIC_MENU = '1'
+$p = Start-Process $exe -ArgumentList '--install-menu' -PassThru -Wait
+Remove-Item Env:RCC_CLASSIC_MENU
+Check (Test-Path "$shell\RightClickConvertTools") 'classic menu: JPG files have Image Tools'
 $commands = Get-ChildItem "$shell\RightClickConvertTools" -Recurse -ErrorAction SilentlyContinue |
   Where-Object { $_.PSChildName -eq 'command' } | ForEach-Object { (Get-ItemProperty $_.PSPath).'(default)' }
 foreach ($want in '--quick resize-50', '--quick upscale-4x', '--open --tool upscale', '--quick remove-bg', '--quick restore', '--quick restore-faces', '--quick strip-metadata') {
-  Check ([bool]($commands | Where-Object { $_ -like "*$want*" })) "menu entry runs: $want"
+  Check ([bool]($commands | Where-Object { $_ -like "*$want*" })) "classic menu entry runs: $want"
 }
+"  classic menu entries: $(@($commands).Count)"
 Check (-not (Test-Path 'HKCU:\Software\Classes\SystemFileAssociations\.mp4\shell\RightClickConvertTools')) 'videos do not get the Image Tools menu'
-Get-AppxPackage -Name 'RightClickConvert.*' | ForEach-Object { "  Windows 11 menu package: $($_.Name) $($_.Version)" }
+Check (-not (Get-AppxPackage -Name 'RightClickConvert.*')) 'the Windows 11 entries are off while the classic menu is on (never both)'
 
 "== Menu actions through the installed program"
 $work = Join-Path ([IO.Path]::GetTempPath()) 'rcc-e2e'

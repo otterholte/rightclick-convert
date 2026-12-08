@@ -96,6 +96,14 @@ pub fn gpu_backend() -> Option<&'static str> {
     }
 }
 
+/// Is this model faster on the graphics backend than on the processor?
+/// Core ML cannot run SCUNet's attention layers itself and keeps handing them
+/// back to the processor, which measured four times slower than not using
+/// it at all (docs/BENCHMARKS.md).
+fn gpu_suits(model_id: &str) -> bool {
+    !(cfg!(target_os = "macos") && model_id == "scunet")
+}
+
 /// Try the graphics backend for real, by loading the small face detector
 /// on it. `None` when there is no backend to try or no model to try it
 /// with; otherwise whether it worked, and why not.
@@ -211,7 +219,9 @@ impl Net {
     pub fn load(model_id: &str, backend: Backend, fixed: Option<(usize, usize)>) -> Result<Net> {
         let path = models::require(model_id)?;
         let name = &models::model(model_id)?.name;
-        let want_gpu = backend != Backend::Cpu && gpu_backend().is_some();
+        // Automatic uses the graphics backend only where it was measured to
+        // help; choosing "Graphics card" in Settings always tries it.
+        let want_gpu = backend != Backend::Cpu && gpu_backend().is_some() && (backend == Backend::Gpu || gpu_suits(model_id));
         let (session, device) = if want_gpu {
             // A graphics driver that fails here must not take the job down.
             match std::panic::catch_unwind(|| build(&path, Device::Gpu, fixed)) {

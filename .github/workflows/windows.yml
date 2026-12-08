@@ -8,6 +8,10 @@ on:
     branches: [main, 'ccr-**']
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   models:
     uses: ./.github/workflows/models.yml
@@ -55,6 +59,12 @@ jobs:
           RCC_TEST_REQUIRE_MODELS: 1
           RCC_NO_GPU: 1
         run: python scripts/run_tests.py tools
+
+      - name: Timings on this machine
+        env:
+          RCC_MODELS: ${{ github.workspace }}\models-out
+          PYTHONIOENCODING: utf-8
+        run: python scripts/bench.py
 
       - name: Installer
         shell: pwsh
