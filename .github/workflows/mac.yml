@@ -7,7 +7,7 @@ name: Mac
 
 on:
   push:
-    branches: [main, mac-version, 'ccr-**']
+    branches: [main, mac-version]
   workflow_dispatch:
 
 concurrency:
