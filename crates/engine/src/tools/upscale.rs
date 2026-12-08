@@ -116,6 +116,34 @@ pub fn run_model(
     Ok(Pixels { w: big.w, h: big.h, alpha: true, data })
 }
 
+/// How long 4x High Quality is likely to take on these files when it runs
+/// SeedVR2, in seconds; `None` when it will not (another upscale, or no
+/// graphics card for it). For warning about a long wait before it starts.
+pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<f64> {
+    if t.tool != super::Tool::Upscale || t.upscale != UpscaleModel::Quality || !super::seedvr::ready() {
+        return None;
+    }
+    let mut total = 0.0;
+    for p in inputs {
+        let Ok((w, h)) = image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ())) else {
+            continue;
+        };
+        let (nw, nh) = target_size(w, h, t).unwrap_or_else(|| {
+            let s = t.scale.clamp(1.0, 8.0) as f64;
+            ((w as f64 * s).round() as u32, (h as f64 * s).round() as u32)
+        });
+        let mp = nw as f64 * nh as f64 / 1e6;
+        let (nw, nh) = if mp > MAX_OUTPUT_MP {
+            let k = (MAX_OUTPUT_MP / mp).sqrt();
+            ((nw as f64 * k) as u32, (nh as f64 * k) as u32)
+        } else {
+            (nw, nh)
+        };
+        total += super::seedvr::estimate_seconds(nw, nh);
+    }
+    Some(total)
+}
+
 fn scale_label(s: f64) -> String {
     if (s - s.round()).abs() < 0.005 {
         format!("{}x", s.round() as u32)
@@ -161,7 +189,25 @@ pub fn upscale(
     let suffix = if exact.is_some() || shrink < 1.0 { "-upscaled".to_string() } else { format!("-upscaled-{}", scale_label(factor)) };
     let model = model_for(t.upscale);
     let mut fell_back = false;
+    // 4x High Quality: SeedVR2 on the graphics card when this computer can
+    // run it; Real-ESRGAN x4plus when it cannot, or when it fails.
+    let mut seedvr_out = None;
+    if t.upscale == UpscaleModel::Quality && factor > 1.0 && super::seedvr::ready() {
+        match super::seedvr::upscale(&px, nw, nh, cancel, progress) {
+            Ok(big) => seedvr_out = Some(big),
+            Err(e) if cancel.load(std::sync::atomic::Ordering::Relaxed) => return Err(e),
+            Err(e) => {
+                eprintln!("SeedVR2 failed, using Real-ESRGAN: {e:#}");
+                let extra = "SeedVR2 could not run on this graphics card, so the standard upscaler was used";
+                note = Some(match note {
+                    Some(n) => format!("{n}. {extra}"),
+                    None => extra.to_string(),
+                });
+            }
+        }
+    }
     let out = match model {
+        _ if seedvr_out.is_some() => seedvr_out.take().unwrap(),
         // Nothing to invent when the picture is not getting bigger.
         Some(id) if factor > 1.0 => {
             // More than 4x: enlarge twice. Only for small pictures, so it stays quick.

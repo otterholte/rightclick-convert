@@ -1,0 +1,60 @@
+# SeedVR2 one-step upscale, for stable-diffusion.cpp's DGL mode. Adapted
+# from stable-diffusion.cpp's docs/models/seedvr2.md example (MIT).
+#
+# The app puts a `var { ... }` block in front of this with dit_path,
+# vae_path, seed, vae_tiled, vae_tile and vae_overlap (the VAE's own tiling,
+# in pixels) and jobs: a list of { input, output, w, h }, each a picture to
+# enlarge to w x h. The app sends one job per run.
+
+fn prepare_frames(frames, width, height, count) {
+    aligned_width = math::ceil_div(width, 16) * 16
+    aligned_height = math::ceil_div(height, 16) * 16
+    padded_count = math::ceil_div(count - 1, 4) * 4 + 1
+    planar = tensor::permute(tensor::cast(frames, "f32"), axes = [1, 2, 3, 0])
+    pixels = tensor::div(planar, 255.0)
+    scaled = tensor::clamp(tensor::interpolate(pixels, [width, height], mode = "bicubic"), min = 0, max = 1)
+    padded = tensor::pad(scaled, [0, aligned_width - width, 0, aligned_height - height])
+    tail = tensor::full([padded_count - count], count - 1, dtype = "i64")
+    indices = tensor::concat([tensor::arange(0, count), tail], axis = 0)
+    extended = tensor::index_select(padded, axis = 2, indices = indices)
+    return tensor::reshape(extended, [aligned_width, aligned_height, padded_count, 3, 1])
+}
+
+fn upscale_window(frames, dit, vae, embedding, width, height, tiles, rng) {
+    count = tensor::shape(frames)[3]
+    pixels = prepare_frames(frames, width, height, count)
+    encoded = vae_encode(vae, pixels, rng = rng, posterior = "mode", tiling = tiles)
+    condition_latent = vae_to_dit_latents(vae, encoded)
+    encoded_shape = tensor::shape(encoded)
+    mask_shape = [encoded_shape[0], encoded_shape[1], encoded_shape[2], 1, encoded_shape[4]]
+    mask = tensor::full(mask_shape, 1)
+    condition = { crossattn = embedding, concat = tensor::concat([condition_latent, mask], axis = 3) }
+    noise = tensor::randn_like(condition_latent, rng = rng)
+    sigmas = tensor::vector([1.0, 0.0])
+    latent = sample(noise, sigmas, predict = predictor(dit, condition), method = "euler", rng = rng)
+    decoded = vae_decode(vae, dit_to_vae_latents(vae, latent), dtype = "f32", tiling = tiles)
+    cropped = tensor::crop(decoded, axes = [0, 1, 2], start = [0, 0, 0], size = [width, height, count])
+    planar = tensor::reshape(cropped, [width, height, count, 3])
+    return tensor::cast(tensor::mul(tensor::permute(planar, axes = [3, 0, 1, 2]), 255.0), "u8")
+}
+
+fn upscale_job(job, dit, vae, embedding, seed, tiles) {
+    frames = tensor::unsqueeze(image::load(job.input), axis = 3)
+    rng = make_rng("cuda", seed = seed)
+    windows = video::split_windows(frames, size = 5)
+    upscaled = map(windows, process = upscale_window, dit = dit, vae = vae, embedding = embedding, width = job.w, height = job.h, tiles = tiles, rng = rng)
+    output = video::join_windows(upscaled)
+    image::save(job.output, output[:, :, :, 0])
+    return job.w
+}
+
+fn main() {
+    dit = load_dit(dit_path, family = "seedvr2")
+    # Direct convolution: the other way (im2col) needs several GB of scratch
+    # memory at these sizes and crawls once it spills out of video memory.
+    # Left on "auto", a quick timing test picks either from run to run.
+    vae = load_vae(vae_path, conv_direct_mode = "on")
+    embedding = seedvr2::positive_embedding(dit)
+    tiles = tiling(enabled = vae_tiled, tile_size_w = vae_tile, tile_size_h = vae_tile, target_overlap = vae_overlap)
+    return map(jobs, process = upscale_job, dit = dit, vae = vae, embedding = embedding, seed = seed, tiles = tiles)
+}

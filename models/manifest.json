@@ -104,6 +104,43 @@
       "sha256": "12e6a590e1e3dc7bf2c7efe23b601ecfd4cdedc7b26d34a5f91d041ea9270b13",
       "license": "Apache-2.0",
       "source": "https://github.com/piddnad/DDColor"
+    },
+    {
+      "id": "seedvr2-engine",
+      "name": "stable-diffusion.cpp (Vulkan)",
+      "use": "Runs SeedVR2 on the graphics card",
+      "file": "sd-master-682da3a-bin-win-vulkan-x64.zip",
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1204-682da3a/sd-master-682da3a-bin-win-vulkan-x64.zip",
+      "bytes": 32536929,
+      "sha256": "d78ffb51b56a9a37ff9536438c440f00a824ba8a2a509f64e92268b2d9709224",
+      "license": "MIT",
+      "source": "https://github.com/leejet/stable-diffusion.cpp",
+      "unpack": true,
+      "os": "windows"
+    },
+    {
+      "id": "seedvr2-3b",
+      "name": "SeedVR2 3B (Q4_K)",
+      "use": "4\u00d7 High Quality upscaling",
+      "file": "seedvr2-3b-Q4_K.gguf",
+      "url": "https://huggingface.co/moonbox-dev/SeedVR2-3B-GGUF/resolve/4d93303979b3ab7a91c17a2ba8c9c8b58a00b6d6/seedvr2-Q4_K.gguf",
+      "bytes": 1927633984,
+      "sha256": "e0fe9861eef8b3b763020374bab932309da30ee89a82cf2221a4781bd3b546d7",
+      "license": "Apache-2.0",
+      "source": "https://github.com/ByteDance-Seed/SeedVR",
+      "os": "windows"
+    },
+    {
+      "id": "seedvr2-vae",
+      "name": "SeedVR2 VAE",
+      "use": "Encodes and decodes pictures for SeedVR2",
+      "file": "seedvr2-ema-vae-fp16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/a31b4bb015e3c4c5e0f518cfbe071c808e3929ce/vae/ema_vae_fp16.safetensors",
+      "bytes": 501324814,
+      "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+      "license": "Apache-2.0",
+      "source": "https://github.com/ByteDance-Seed/SeedVR",
+      "os": "windows"
     }
   ]
 }

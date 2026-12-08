@@ -11,6 +11,7 @@ pub mod metadata;
 pub mod models;
 pub mod restore;
 pub mod runtime;
+pub mod seedvr;
 pub mod tile;
 pub mod upscale;
 
@@ -175,7 +176,14 @@ impl ToolOptions {
     pub fn models(&self) -> Vec<&'static str> {
         match self.tool {
             Tool::Resize | Tool::StripMetadata | Tool::Restore => vec![],
-            Tool::Upscale => upscale::model_for(self.upscale).into_iter().collect(),
+            Tool::Upscale => {
+                let mut ids: Vec<&'static str> = upscale::model_for(self.upscale).into_iter().collect();
+                // 4x High Quality runs SeedVR2 where it can, Real-ESRGAN x4plus elsewhere.
+                if self.upscale == UpscaleModel::Quality {
+                    ids.extend(seedvr::model_ids());
+                }
+                ids
+            }
             Tool::RemoveBackground => vec![background::model_for(self)],
             Tool::Faces => vec!["yunet", "gfpgan"],
             Tool::Denoise => vec!["scunet"],
