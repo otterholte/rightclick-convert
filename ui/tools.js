@@ -18,7 +18,7 @@ const Tools = (() => {
   const RESTORE = [
     { id: "restore", label: "Automatic", hint: "Looks at each photo and applies only what it needs." },
     { id: "faces", label: "Enhance Faces", hint: "Sharpens faces. The rest of the photo is left alone." },
-    { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle." },
+    { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle. Large photos take minutes without a graphics card." },
     { id: "scratches", label: "Repair Scratches", hint: "Fills scratches, dust and tears on old prints." },
   ];
   const s = {

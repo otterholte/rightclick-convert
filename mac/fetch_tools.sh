@@ -36,10 +36,11 @@ ORT_VERSION=1.23.2
 ORT_SHA256=49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809
 get "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-osx-universal2-$ORT_VERSION.tgz" "$TMP/ort.tgz"
 echo "$ORT_SHA256  $TMP/ort.tgz" | shasum -a 256 -c -
-mkdir -p "$TMP/ort" && tar -xzf "$TMP/ort.tgz" -C "$TMP/ort" --strip-components=1
-cp "$TMP/ort/lib/libonnxruntime.$ORT_VERSION.dylib" "$V/libonnxruntime.dylib"
-cp "$TMP/ort/LICENSE" "$V/onnxruntime-LICENSE.txt"
-cp "$TMP/ort/ThirdPartyNotices.txt" "$V/onnxruntime-ThirdPartyNotices.txt"
+mkdir -p "$TMP/ort" && tar -xzf "$TMP/ort.tgz" -C "$TMP/ort"
+ORT="$TMP/ort/onnxruntime-osx-universal2-$ORT_VERSION"
+cp "$ORT/lib/libonnxruntime.$ORT_VERSION.dylib" "$V/libonnxruntime.dylib"
+cp "$ORT/LICENSE" "$V/onnxruntime-LICENSE.txt"
+cp "$ORT/ThirdPartyNotices.txt" "$V/onnxruntime-ThirdPartyNotices.txt"
 
 "$V/ffmpeg" -hide_banner -version | head -1
 lipo -info "$V/ffmpeg" "$V/libpdfium.dylib" "$V/libonnxruntime.dylib"
