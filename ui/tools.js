@@ -1,5 +1,5 @@
-// Image tools in the main window: resize, AI upscale, background removal,
-// photo restoration and metadata removal. Loaded before app.js, which calls
+// Image tools in the main window: resize, AI upscale, background removal
+// and colorizing. Loaded before app.js, which calls
 // into `Tools`; everything here that needs app.js looks it up when called.
 const Tools = (() => {
   const PLUG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>';
@@ -7,36 +7,25 @@ const Tools = (() => {
     { id: "resize", label: "Resize", hint: "Change the size. No AI, instant." },
     { id: "upscale", label: "AI Upscale", hint: "Enlarge with added detail, for small or soft pictures." },
     { id: "background", label: "Remove Background", hint: "Cuts out the subject. Saves a transparent PNG." },
-    { id: "restore", label: "Restore Photo", hint: "Repairs old, noisy or damaged photos." },
-    { id: "metadata", label: "Remove Metadata", hint: "Takes out location, camera details and dates. No quality loss." },
+    { id: "colorize", label: "Colorize", hint: "Adds natural colour to black-and-white photos." },
   ];
   const UPSCALE_MODELS = [
     { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2, on the graphics card). Large pictures can take several minutes." },
-    { id: "fast", label: "Quick", hint: "Faster and smoother, with less added detail." },
-    { id: "artwork", label: "Artwork", hint: "For drawings, anime and digital art." },
-    { id: "lanczos", label: "No AI", hint: "Plain smooth enlargement. Instant, adds no detail." },
-  ];
-  const RESTORE = [
-    { id: "restore", label: "Automatic", hint: "Looks at each photo and applies only what it needs." },
-    { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle. Large photos take minutes without a graphics card." },
-    { id: "scratches", label: "Repair Scratches", hint: "Fills scratches, dust and tears on old prints." },
-    { id: "colorize", label: "Colorize Black & White", hint: "Adds natural colour to black-and-white photos." },
+    { id: "fast", label: "Quick", hint: "Done in a second or two. Smoother, with less added detail." },
   ];
   const s = {
     kind: "upscale",
     resizeMode: "percent", percent: 50, width: 1920, height: 1920,
-    upModel: "quality", upSize: "4", upW: "", upH: "",
+    upModel: "quality",
     bg: "transparent", bgColour: "#ffffff", small: false,
-    restore: "denoise", strength: "standard",
     format: "",
     exts: new Set(["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "gif"]),
-    available: new Set(["restore", "faces", "denoise", "scratches", "colorize"]),
   };
   // The AI add-on: Upscale, Remove Background and Restore Photo are only
   // there once the user has added them (one download, to a folder they pick).
   let addon = { on: true };
-  const AI_KINDS = new Set(["upscale", "background", "restore"]);
-  const needsAddon = () => !addon.on && AI_KINDS.has(s.kind) && !(s.kind === "upscale" && s.upModel === "lanczos");
+  const AI_KINDS = new Set(["upscale", "background", "colorize"]);
+  const needsAddon = () => !addon.on && AI_KINDS.has(s.kind);
   const usable = (f) => f.kind === "image" && s.exts.has(f.ext);
   const pictures = () => state.files.filter(usable);
   const num = (v) => { const n = Math.round(Number(v)); return n > 0 ? n : null; };
@@ -51,27 +40,22 @@ const Tools = (() => {
     } else if (s.kind === "upscale") {
       t.tool = "upscale";
       t.upscale = s.upModel;
-      if (s.upSize === "custom") { t.width = num(s.upW); t.height = num(s.upH); }
-      else t.scale = Number(s.upSize);
+      t.scale = 4;
     } else if (s.kind === "background") {
       t.tool = "remove-background";
       t.smallModel = s.small;
       t.background = s.bg === "transparent" ? null : s.bg === "white" ? "#ffffff" : s.bg === "black" ? "#000000" : s.bgColour;
-    } else if (s.kind === "restore") {
-      t.tool = s.restore;
-      t.strength = s.strength;
-    } else t.tool = "strip-metadata";
+    } else t.tool = "colorize";
     return { outDir: state.dest, tool: t };
   }
   /** Why the current choices cannot run yet, or "". */
   function problem() {
     if (s.kind === "resize" && s.resizeMode === "size" && !num(s.width) && !num(s.height)) return "Type a width or a height.";
-    if (s.kind === "upscale" && s.upSize === "custom" && !num(s.upW) && !num(s.upH)) return "Type a width or a height.";
     return "";
   }
   function planFor(f) {
     if (!usable(f)) return { label: "Pictures only", active: false };
-    const label = { resize: "Resize", upscale: s.upSize === "custom" ? "Upscale" : `Upscale ${s.upSize}×`, background: "Remove background", restore: "Restore", metadata: "Remove metadata" }[s.kind];
+    const label = { resize: "Resize", upscale: s.upModel === "fast" ? "Quick upscale" : "Upscale", background: "Remove background", colorize: "Colorize" }[s.kind];
     return { label, active: true };
   }
   function jobs() {
@@ -94,12 +78,13 @@ const Tools = (() => {
   }
   const change = (fn) => (v) => { resetResults(); fn(v); save(); render(); };
   function save() {
-    const keep = (({ exts, available, fresh, ...rest }) => rest)(s);
+    const keep = (({ exts, fresh, ...rest }) => rest)(s);
     localStorage.setItem("rcc.tools", JSON.stringify(keep));
   }
   function load() {
     try { Object.assign(s, JSON.parse(localStorage.getItem("rcc.tools") || "{}")); } catch {}
     if (!KINDS.some((k) => k.id === s.kind)) s.kind = "upscale";
+    if (!UPSCALE_MODELS.some((m) => m.id === s.upModel)) s.upModel = "quality";
     s.fresh = !localStorage.getItem("rcc.tools");
   }
 
@@ -129,13 +114,8 @@ const Tools = (() => {
     if (s.kind === "upscale") {
       const m = UPSCALE_MODELS.find((x) => x.id === s.upModel) || UPSCALE_MODELS[0];
       pane.append(el("div", { class: "group" }, el("h3", {}, "Quality"),
-        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "four"), el("p", { class: "hint" }, m.hint),
+        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "two"), el("p", { class: "hint" }, m.hint),
         battery && s.upModel === "quality" ? plugNote() : ""));
-      const g = el("div", { class: "group" }, el("h3", {}, "Size"),
-        seg([{ id: "2", label: "2×" }, { id: "4", label: "4×" }, { id: "custom", label: "Custom" }], s.upSize, change((v) => (s.upSize = v))));
-      if (s.upSize === "custom") g.append(el("div", { class: "px-row" }, field("Width", s.upW, (v) => { s.upW = v; save(); }), field("Height", s.upH, (v) => { s.upH = v; save(); })),
-        el("p", { class: "hint" }, "The picture keeps its shape and fits inside this box."));
-      pane.append(g);
     }
     if (s.kind === "background") {
       const g = el("div", { class: "group" }, el("h3", {}, "New background"),
@@ -151,21 +131,8 @@ const Tools = (() => {
       g.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Small model"), el("span", {}, "Faster, less memory, rougher edges")), el("label", { class: "switch" }, sw, el("i"))));
       pane.append(g);
     }
-    if (s.kind === "restore") {
-      const items = RESTORE.filter((r) => s.available.has(r.id));
-      // Only what the menu offers too (Automatic is no longer one of them).
-      if (!items.some((r) => r.id === s.restore)) s.restore = items[0]?.id || "denoise";
-      const grid = el("div", { class: "tool-list", role: "group", "aria-label": "Restoration" });
-      for (const r of items) grid.append(el("button", { class: "chip", type: "button", "aria-pressed": String(r.id === s.restore), onclick: () => change((v) => (s.restore = v))(r.id) }, r.label));
-      pane.append(el("div", { class: "group" }, el("h3", {}, "What to fix"), grid, el("p", { class: "hint" }, items.find((r) => r.id === s.restore)?.hint || "")));
-      if (s.restore === "denoise" || s.restore === "faces") {
-        pane.append(el("div", { class: "group" }, el("h3", {}, "Strength"),
-          seg([{ id: "light", label: "Light" }, { id: "standard", label: "Standard" }, { id: "strong", label: "Strong" }], s.strength, change((v) => (s.strength = v))),
-          el("p", { class: "hint" }, s.strength === "light" ? "Keeps more of the original." : s.strength === "strong" ? "Changes the most." : "A balance of the two.")));
-      }
-    }
     const opts = el("div", { class: "group" }, el("h3", {}, "Options"));
-    if (s.kind !== "metadata") {
+    {
       const sel = el("select", { class: "select", "aria-label": "Save as" });
       const formats = [["", "Same as original"], ["png", "PNG"], ["webp", "WebP"]];
       if (!(s.kind === "background" && s.bg === "transparent")) formats.splice(1, 0, ["jpg", "JPG"]);
@@ -183,12 +150,12 @@ const Tools = (() => {
     const n = pictures().length, bad = problem();
     go.className = "btn primary big";
     go.disabled = n === 0 || !!bad;
-    const verb = { resize: "Resize", upscale: "Upscale", background: "Remove background from", restore: "Restore", metadata: "Clean" }[s.kind];
+    const verb = { resize: "Resize", upscale: "Upscale", background: "Remove background from", colorize: "Colorize" }[s.kind];
     go.textContent = needsAddon() ? "Add free AI tools…" : n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
     if (needsAddon()) go.disabled = false;
     why.hidden = !(bad || n === 0) || needsAddon();
     why.textContent = bad || "Image tools work on pictures.";
-    $("btn-preview").hidden = n === 0 || s.kind === "resize" || s.kind === "metadata" || needsAddon();
+    $("btn-preview").hidden = n === 0 || s.kind === "resize" || needsAddon();
     $("btn-preview").disabled = !!bad;
   }
 
@@ -428,8 +395,6 @@ const Tools = (() => {
     try {
       const cat = await B.toolCatalog();
       s.exts = new Set(cat.exts);
-      const ids = new Set(cat.actions.map((a) => a.id));
-      s.available = new Set(["restore", "faces", "denoise", "scratches", "colorize"].filter((r) => ids.has(r === "restore" ? "restore" : "restore-" + r)));
     } catch {}
     await refreshAddon();
     // Someone new to the tools starts on one that works straight away.
@@ -447,7 +412,6 @@ const Tools = (() => {
       return;
     }
     if (id === "resize") { s.kind = "resize"; s.resizeMode = "size"; }
-    else if (id === "upscale") { s.kind = "upscale"; s.upSize = "custom"; }
     else return;
     state.mode = "tools";
     setTimeout(() => document.querySelector("#pane-tools .px-field input")?.focus(), 200);

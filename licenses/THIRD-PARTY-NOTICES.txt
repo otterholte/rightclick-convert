@@ -47,7 +47,7 @@ weights themselves are unchanged.
 YuNet face detector            MIT. Copyright (c) 2020 Shiqi Yu.
                                https://github.com/opencv/opencv_zoo
 Real-ESRGAN (General v3,       BSD 3-Clause. Copyright (c) 2021 Xintao Wang.
-x4plus, Anime 6B)              https://github.com/xinntao/Real-ESRGAN
+x4plus)                        https://github.com/xinntao/Real-ESRGAN
 IS-Net general use             Apache 2.0. Xuebin Qin and others, "Highly
                                Accurate Dichotomous Image Segmentation".
                                https://github.com/xuebinqin/DIS
@@ -55,12 +55,6 @@ IS-Net general use             Apache 2.0. Xuebin Qin and others, "Highly
 U2-Net small (u2netp)          Apache 2.0. Xuebin Qin and others.
                                https://github.com/xuebinqin/U-2-Net
                                ONNX file from https://github.com/danielgatis/rembg (MIT)
-SCUNet                         Apache 2.0. Kai Zhang and others.
-                               https://github.com/cszn/SCUNet (weights from
-                               https://github.com/cszn/KAIR, MIT)
-Scratch detector from          MIT. Copyright (c) Microsoft Corporation.
-"Bringing Old Photos Back      https://github.com/microsoft/Bringing-Old-Photos-Back-to-Life
-to Life"
 DDColor                        Apache 2.0. Copyright (c) 2023 Alibaba DAMO
                                Academy / Xiaoyang Kang and others.
                                https://github.com/piddnad/DDColor (weights:

@@ -92,14 +92,12 @@ echo "== Image tools from the menu link"
 cp "$ROOT/scripts/fixtures/portrait.jpg" "$E2E/Portrait.jpg"
 open "$(link --quick resize-50 -- "$E2E/Portrait.jpg")"
 wait_for 60 test -f "$E2E/Portrait-resized.jpg" && pass "Resize to half size from the menu link" || fail "Resize: $(ls "$E2E")"
-open "$(link --quick strip-metadata -- "$E2E/Portrait.jpg")"
-wait_for 60 test -f "$E2E/Portrait-no-metadata.jpg" && pass "Remove Metadata from the menu link" || fail "Remove Metadata: $(ls "$E2E")"
 if [ -d "$ROOT/models-out" ]; then
   open "$(link --quick remove-bg -- "$E2E/Portrait.jpg")"
   sleep 2; shot toast-tool
   wait_for 240 test -f "$E2E/Portrait-no-background.png" && pass "Remove Background from the menu link (AI engine loaded from inside the app)" || fail "Remove Background: $(ls "$E2E")"
-  open "$(link --quick restore-denoise -- "$E2E/Portrait.jpg")"
-  wait_for 240 test -f "$E2E/Portrait-denoised.jpg" && pass "Remove Noise from the menu link (models read from the folder the add-on names)" || fail "Remove Noise: $(ls "$E2E")"
+  open "$(link --quick upscale-4x -- "$E2E/Portrait.jpg")"
+  wait_for 240 test -f "$E2E/Portrait-upscaled-4x.jpg" && pass "Quick Upscale from the menu link (models read from the folder the add-on names)" || fail "Quick Upscale: $(ls "$E2E")"
 fi
 
 open "$(link --quick jpg -- "$E2E/Beach Trip & Co (PNG).png")"
@@ -118,10 +116,10 @@ osascript -e 'tell application "System Events" to get name of every window of (f
   && pass "the app window opened" || echo "  (could not list windows; see the screenshot)"
 pkill -x rightclick-convert 2>/dev/null
 sleep 2
-open "$(link --open --tool upscale -- "$E2E/Portrait.jpg")"
+open "$(link --open --tool resize -- "$E2E/Portrait.jpg")"
 sleep 8
 shot app-image-tools
-pgrep -x rightclick-convert > /dev/null && pass "Custom Resolution opened the app window" || fail "Custom Resolution did not open the app"
+pgrep -x rightclick-convert > /dev/null && pass "Resize: Custom size opened the app window" || fail "Custom size did not open the app"
 pkill -x rightclick-convert 2>/dev/null
 
 echo "== Without the AI add-on"

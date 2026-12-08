@@ -12,24 +12,27 @@ Right-click one or more pictures:
 ```
 Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
-├─ AI Upscale        Upscale · Enhance Artwork · Custom Resolution…
+├─ AI Upscale        Upscale · Quick Upscale
 ├─ Remove Background
-├─ Restore Photo     Remove Noise · Repair Scratches · Colorize Black & White
-└─ Remove Metadata
+└─ Colorize Black & White
 ```
+
+Eli kept the tools to these four on 2026-12-08: Enhance Artwork, Custom
+Resolution, Remove Noise, Repair Scratches and Remove Metadata are out of the
+menus and the window, and their models out of the add-on. The engine code for
+them is still there (and documented below), but nothing downloads their models.
 
 Convert and Compress stay where they were, as their own top-level entries.
 
 ### The AI tools are a free add-on
 
-RightClick Convert on its own is the converter it always was, plus Resize and
-Remove Metadata (plain code, nothing to download). AI Upscale, Remove Background
-and Restore Photo are an optional add-on. Until it is added the menu reads:
+RightClick Convert on its own is the converter it always was, plus Resize
+(plain code, nothing to download). AI Upscale, Remove Background and Colorize
+are an optional add-on. Until it is added the menu reads:
 
 ```
 Image Tools
 ├─ Resize Image      Half size · Fit in 1920 pixels · Custom size…
-├─ Remove Metadata
 └─ Add Free AI Tools…
 ```
 
@@ -258,18 +261,17 @@ detector had clear enough terms).
 | Mac disk image | 90 MB | 115 MB, measured on the build machine (the universal ONNX Runtime library is 75 MB unpacked) |
 | Bundled model | | 0.2 MB (face detector) |
 
-The installers above hold no AI models: the add-on is one download of 3.9 GB on a Windows PC with a graphics card (1.5 GB elsewhere),
+The installers above hold no AI models: the add-on is one download of 3.7 GB on a Windows PC with a graphics card (1.2 GB elsewhere),
 made of these parts.
 
 | Part | Size |
 | --- | --- |
-| Custom Resolution (Quick) | 5 MB |
+| Quick Upscale | 5 MB |
+| Upscale without a graphics card (Real-ESRGAN x4plus) | 64 MB |
 | Remove Background | 170 MB (or 4 MB with the small model) |
-| Remove Noise | 71 MB |
-| Repair Scratches | 144 MB |
 | Colorize Black & White | 935 MB |
 | Upscale (SeedVR2, Windows with a graphics card) | 2.46 GB (model 1.93 GB, VAE 501 MB, engine 33 MB) |
-| Everything (what Add Free AI Tools downloads) | 3.9 GB on Windows with a graphics card, 1.5 GB elsewhere |
+| Everything (what Add Free AI Tools downloads) | 3.7 GB on Windows with a graphics card, 1.2 GB elsewhere |
 
 ## Hardware
 

@@ -101,21 +101,20 @@ Originals are never changed or overwritten. New files are named by their type, l
 
 ## Image tools
 
-Right-click one picture or a whole selection and choose **Image Tools**. **Resize** and **Remove Metadata** are there from the start. The three AI tools are a **free** add-on: choose **Add Free AI Tools…** once and they join the menu.
+Right-click one picture or a whole selection and choose **Image Tools**. **Resize** is there from the start. The three AI tools are a **free** add-on: choose **Add Free AI Tools…** once and they join the menu.
 
 | Tool | What it does |
 | --- | --- |
-| 🔍 **AI Upscale** | **Upscale** makes a picture four times larger with natural detail (SeedVR2, on the graphics card; large pictures take a few minutes). **Enhance Artwork** for illustrations, or any size you type in. |
+| 🔍 **AI Upscale** | **Upscale** makes a picture four times larger with natural detail (SeedVR2, on the graphics card; large pictures take a few minutes). **Quick Upscale** is done in a second or two, smoother and with less detail. |
 | ✂️ **Remove Background** | Cuts out the subject and saves a transparent PNG, or puts it on a colour you choose. |
-| 🧑 **Restore Photo** | **Remove Noise**, **Repair Scratches** and **Colorize Black & White**. |
+| 🎨 **Colorize Black & White** | Adds natural colour to black-and-white photos. |
 | 📐 **Resize Image** | Half size, fit in 1920 pixels, or a size you choose. |
-| 🏷️ **Remove Metadata** | Takes out the camera, date and location details, without touching the picture itself. |
 
 <img src="docs/img/upscale.jpg" width="860" alt="A small photo enlarged four times: without AI it is blurry, with AI Upscale it is sharp">
 
 <img src="docs/img/restore.jpg" width="860" alt="An old scratched photo and the same photo with its scratches repaired">
 
-**Adding the free AI tools.** They cost nothing, with no account and no limits; they are separate only so that RightClick Convert stays a small download for people who just want to convert and compress. **Add Free AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 3.9 GB on a Windows PC with a graphics card (1.5 GB on other PCs and on a Mac), into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
+**Adding the free AI tools.** They cost nothing, with no account and no limits; they are separate only so that RightClick Convert stays a small download for people who just want to convert and compress. **Add Free AI Tools…** (in the Image Tools menu, or in Settings) downloads all of them in one go, about 3.7 GB on a Windows PC with a graphics card (1.2 GB on other PCs and on a Mac), into a folder you choose: the usual place, or another drive if you would rather keep your main one free. From then on they are in the right-click menu and run **on your own computer**, on the graphics card when there is one and on the processor otherwise. They work with the internet switched off, and your pictures are never uploaded. Settings can move them to another folder or remove them again.
 
 <sub>Results are saved next to the original, as `photo-upscaled-4x.png`, `photo-no-background.png`, `photo-colorized.jpg` and so on. Originals are never changed.</sub>
 

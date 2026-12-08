@@ -60,7 +60,7 @@ if ($packages.Name -contains 'RightClickConvert.Tools') {
 # First as installed, before the AI tools are added.
 $commands = Classic-Commands
 Check (Test-Path "$shell\RightClickConvertTools") 'classic menu: JPG files have Image Tools'
-foreach ($want in '--quick resize-50', '--open --tool resize', '--quick strip-metadata', '--open --tool ai-tools') {
+foreach ($want in '--quick resize-50', '--open --tool resize', '--open --tool ai-tools') {
   Check ([bool]($commands | Where-Object { $_ -like "*$want*" })) "before the AI tools are added, the menu has: $want"
 }
 foreach ($not in '--quick upscale-4x', '--quick remove-bg', '--quick restore') {
@@ -91,8 +91,12 @@ if ($models) {
   New-Item -ItemType Directory -Force $data | Out-Null
   [IO.File]::WriteAllText($state, "on`n$models`n")
   $commands = Classic-Commands
-  foreach ($want in '--quick resize-50', '--quick upscale-4x-hq', '--open --tool upscale', '--quick remove-bg', '--quick restore-denoise', '--quick restore-colorize', '--quick strip-metadata') {
+  foreach ($want in '--quick resize-50', '--quick upscale-4x-hq', '--quick upscale-4x', '--quick remove-bg', '--quick restore-colorize') {
     Check ([bool]($commands | Where-Object { $_ -like "*$want*" })) "classic menu entry runs: $want"
+  }
+  # Tools Eli took out (2026-12-08).
+  foreach ($not in '--open --tool upscale"', 'upscale-art', 'restore-denoise', 'restore-scratches', 'strip-metadata') {
+    Check (-not ($commands | Where-Object { $_ -like "*$not*" })) "the menu no longer has: $not"
   }
   Check (-not ($commands | Where-Object { $_ -like '*ai-tools*' })) 'the "Add Free AI Tools" entry is gone once they are added'
 }
@@ -107,14 +111,12 @@ $before = (Get-FileHash $photo).Hash
 
 Start-Process $exe -ArgumentList '--quick', 'resize-50', "`"$photo`""
 Check (Wait-For 60 { Test-Path (Join-Path $work 'Beach Trip & Co-resized.jpg') }) 'Resize to half size from the menu (odd file name kept)'
-Start-Process $exe -ArgumentList '--quick', 'strip-metadata', "`"$photo`""
-Check (Wait-For 60 { Test-Path (Join-Path $work 'Beach Trip & Co-no-metadata.jpg') }) 'Remove Metadata from the menu'
 if ($models) {
   # The models are found through the add-on's state alone.
   Start-Process $exe -ArgumentList '--quick', 'remove-bg', "`"$photo`""
   Check (Wait-For 180 { Test-Path (Join-Path $work 'Beach Trip & Co-no-background.png') }) 'Remove Background from the menu (AI engine loaded from the installed folder)'
-  Start-Process $exe -ArgumentList '--quick', 'restore-denoise', "`"$photo`""
-  Check (Wait-For 180 { Test-Path (Join-Path $work 'Beach Trip & Co-denoised.jpg') }) 'Remove Noise from the menu (models read from the folder the add-on names)'
+  Start-Process $exe -ArgumentList '--quick', 'upscale-4x', "`"$photo`""
+  Check (Wait-For 180 { Test-Path (Join-Path $work 'Beach Trip & Co-upscaled-4x.jpg') }) 'Quick Upscale from the menu (models read from the folder the add-on names)'
 }
 Check ((Get-FileHash $photo).Hash -eq $before) 'the original file is untouched'
 "  files now in the folder:"; Get-ChildItem $work | ForEach-Object { "    {0}  {1:N0} KB" -f $_.Name, ($_.Length / 1KB) }

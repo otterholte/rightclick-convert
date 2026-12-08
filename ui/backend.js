@@ -67,14 +67,12 @@
   const listeners = { job: [], files: [], quick: [], models: [], quickDownload: [] };
   const m = (id, name, use, mb, license, installed, bundled) => ({ id, name, use, bytes: Math.round(mb * 1048576), license, installed: !!installed, bundled: !!bundled });
   const MODELS = [
-    m("realesr-general-x4v3", "Real-ESRGAN General v3", "Upscale 2× and 4× (Standard)", 4.6, "BSD-3-Clause", true),
-    m("realesrgan-x4plus", "Real-ESRGAN x4plus", "Upscale 4× (High Quality)", 63.9, "BSD-3-Clause"),
-    m("realesrgan-anime", "Real-ESRGAN Anime 6B", "Upscale artwork", 17.1, "BSD-3-Clause"),
+    m("realesr-general-x4v3", "Real-ESRGAN General v3", "Quick Upscale", 4.6, "BSD-3-Clause", true),
+    m("realesrgan-x4plus", "Real-ESRGAN x4plus", "Upscale, without a graphics card", 63.9, "BSD-3-Clause"),
     m("isnet-general", "IS-Net General", "Remove Background", 170.4, "Apache-2.0"),
     m("u2netp", "U²-Net small", "Remove Background (small model)", 4.4, "Apache-2.0"),
     m("yunet", "YuNet face detector", "Finds faces", 0.22, "MIT", true, true),
-    m("scunet", "SCUNet", "Remove Noise", 71, "Apache-2.0"),
-    m("scratch-detector", "Scratch detector", "Repair Scratches", 143.6, "MIT"),
+    m("ddcolor", "DDColor", "Colorize", 934.2, "Apache-2.0"),
   ];
   const USUAL = "C:\\Users\\you\\AppData\\Local\\RightClick Convert\\models";
   const ADDON = { on: (new URLSearchParams(location.search).get("demo") || "").includes("addon"), folder: USUAL, custom: false, freeBytes: 212 * 1073741824, problem: null };
@@ -82,11 +80,11 @@
     const rest = MODELS.filter((x) => !x.bundled);
     return { ...ADDON, totalBytes: rest.reduce((a, x) => a + x.bytes, 0), missingBytes: rest.filter((x) => !x.installed).reduce((a, x) => a + x.bytes, 0) };
   };
-  const NEEDS = { upscale: { fast: ["realesr-general-x4v3"], quality: ["realesrgan-x4plus"], artwork: ["realesrgan-anime"], lanczos: [] } };
+  const NEEDS = { upscale: { fast: ["realesr-general-x4v3"], quality: ["realesrgan-x4plus"] } };
   const needed = (t) => {
     if (!t) return [];
     if (t.tool === "upscale") return NEEDS.upscale[t.upscale || "fast"];
-    return { "remove-background": [t.smallModel ? "u2netp" : "isnet-general"], denoise: ["scunet"], scratches: ["scratch-detector"], restore: ["scunet", "yunet", "gfpgan"] }[t.tool] || [];
+    return { "remove-background": [t.smallModel ? "u2netp" : "isnet-general"], colorize: ["ddcolor"] }[t.tool] || [];
   };
   const swatch = (a, b) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="640" height="420" fill="url(#g)"/><circle cx="320" cy="200" r="110" fill="#fff" fill-opacity=".85"/></svg>`);
   const KINDS = {

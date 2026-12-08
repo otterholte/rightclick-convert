@@ -40,12 +40,8 @@ CASES = [
     ("Upscale 4× (Standard)", "512×512", ["realesr-general-x4v3"], ["--tool", "upscale-4x"], "photo512.png"),
     ("Upscale 4× (Standard)", "1024×1024", ["realesr-general-x4v3"], ["--tool", "upscale-4x"], "photo1024.jpg"),
     ("Upscale 4× High Quality", "256×256", ["realesrgan-x4plus"], ["--tool", "upscale-4x-hq"], "photo256.png"),
-    ("Enhance Artwork", "256×256", ["realesrgan-anime"], ["--tool", "upscale-art"], "photo256.png"),
     ("Remove Background", "1024×1024", ["isnet-general"], ["--tool", "remove-bg"], "photo1024.jpg"),
     ("Remove Background, small model", "1024×1024", ["u2netp"], ["--tool", "remove-bg", "--small-model"], "photo1024.jpg"),
-    ("Remove Noise", "512×512", ["scunet"], ["--tool", "restore-denoise"], "noisy512.png"),
-    ("Repair Scratches", "512×512", ["scratch-detector"], ["--tool", "restore-scratches"], "scratched512.png"),
-    ("Automatic Restoration", "256×256 old photo", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet"], ["--tool", "restore"], "old256.jpg"),
 ]
 
 

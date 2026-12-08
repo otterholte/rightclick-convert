@@ -279,7 +279,6 @@ def tools_tests():
     ai("tool-upscale-4x", ["realesr-general-x4v3"], ["--tool", "upscale-4x", src / "small.png"], "png", extra=upscaled(512, 512, small, 9, "-upscaled-4x"))
     ai("tool-upscale-2x", ["realesr-general-x4v3"], ["--tool", "upscale-2x", src / "small.png"], "png", extra=upscaled(256, 256, small, 9, "-upscaled-2x"))
     ai("tool-upscale-4x-high-quality", ["realesrgan-x4plus"], ["--tool", "upscale-4x-hq", src / "tiny.png"], "png", extra=upscaled(384, 384, tiny, 9, "-upscaled-4x"))
-    ai("tool-upscale-artwork", ["realesrgan-anime"], ["--tool", "upscale-art", src / "tiny.png"], "png", extra=upscaled(384, 384, tiny, 12, "-upscaled-4x"))
     ai("tool-upscale-custom-width", ["realesr-general-x4v3"], ["--tool", "upscale", "--width", "300", src / "small.png"], "png", extra=size_is(300, 300))
     # "No AI" needs no model and no engine at all.
     case("tool-upscale-without-ai", "tools", ["--tool", "upscale", "--upscale-model", "lanczos", "--scale", "3", src / "small.png"], "png", extra=size_is(384, 384))
@@ -304,40 +303,6 @@ def tools_tests():
         return "white background"
     ai("tool-remove-background-white", ["isnet-general"], ["--tool", "remove-bg", "--background", "#ffffff", fixtures / "portrait.jpg"], "jpg", extra=on_white)
 
-    # Noise: the result must be closer to the clean picture than the noisy one was.
-    clean = portrait.crop((128, 0, 384, 256))
-    noise = Image.merge("RGB", [Image.effect_noise(clean.size, 22) for _ in range(3)])
-    noisy = ImageChops.add(clean, noise, 1, -128)
-    noisy.save(src / "noisy.png")
-
-    def cleaner(outs, fin):
-        with Image.open(outs[0]) as im:
-            was, now = diff(noisy, clean), diff(im, clean)
-        assert now < was * 0.6, f"noise {was:.1f} -> {now:.1f}"
-        named("-denoised")(outs, fin)
-        return f"error {was:.1f} -> {now:.1f}"
-    ai("tool-remove-noise", ["scunet"], ["--tool", "restore-denoise", src / "noisy.png"], "png", extra=cleaner)
-
-    # Scratches: white lines drawn across an old-looking photo.
-    old = portrait.convert("L").convert("RGB")
-    scratched = old.copy()
-    mask = Image.new("L", old.size, 0)
-    for line in [(60, 0, 95, 511), (300, 20, 250, 500), (0, 330, 511, 300), (400, 0, 430, 260)]:
-        ImageDraw.Draw(scratched).line(line, fill=(245, 245, 245), width=3)
-        ImageDraw.Draw(mask).line(line, fill=255, width=3)
-    scratched.save(src / "scratched.png")
-
-    def repaired(outs, fin):
-        def err(im):
-            d = ImageChops.difference(im.convert("L"), old.convert("L"))
-            return ImageStat.Stat(d, mask).mean[0]
-        with Image.open(outs[0]) as im:
-            was, now = err(scratched), err(im)
-        assert now < was * 0.6, f"scratches {was:.1f} -> {now:.1f}"
-        named("-repaired")(outs, fin)
-        return f"error on the scratches {was:.1f} -> {now:.1f}"
-    ai("tool-repair-scratches", ["scratch-detector"], ["--tool", "restore-scratches", src / "scratched.png"], "png", extra=repaired)
-
     # Colorize: a black and white copy of the portrait gets colour back, and
     # keeps its own light and shade.
     portrait.convert("L").convert("RGB").save(src / "grey.jpg", quality=95)
@@ -354,27 +319,6 @@ def tools_tests():
         named("-colorized")(outs, fin)
         return f"saturation {sat:.0f}, light kept to {light:.1f}"
     ai("tool-colorize", ["ddcolor"], ["--tool", "restore-colorize", src / "grey.jpg"], "jpg", extra=colorized)
-
-    # Automatic restoration of a small, scratched, noisy black and white photo.
-    aged = ImageChops.add(scratched.resize((256, 256), Image.LANCZOS), Image.merge("RGB", [Image.effect_noise((256, 256), 14)] * 3), 1, -128)
-    aged.save(src / "aged.jpg", quality=88)
-    plan = subprocess.run([str(CLI), "--plan", src / "aged.jpg"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
-    try:
-        stages = json.loads(plan.splitlines()[0])["stages"]
-        ok = "Upscale" in " ".join(stages) and "Colorize" not in " ".join(stages)
-        results.append(("tools", "tool-restore-plan", "ok" if ok else "FAIL", ", ".join(stages), 0))
-    except Exception as e:  # noqa: BLE001
-        results.append(("tools", "tool-restore-plan", "FAIL", f"{e}: {plan[:200]}", 0))
-
-    def restored(outs, fin):
-        with Image.open(outs[0]) as im:
-            assert im.width > 256, f"should have been enlarged ({im.size})"
-            bands = im.convert("RGB").split()
-            assert diff(Image.merge("RGB", [bands[0]] * 3), im) < 2, "a black and white photo must stay black and white"
-        named("-restored")(outs, fin)
-        return ""
-    ai("tool-restore-automatic", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet"],
-       ["--tool", "restore", src / "aged.jpg"], "jpg", extra=restored)
 
     # --- Models: a clear message when one is missing; downloads are checked --
     empty = OUT / "tool-no-models"

@@ -361,8 +361,8 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
     a("resize-1920", ToolGroup::Resize, "Fit in 1920 pixels", "Resize to fit 1920 pixels", false),
     a("resize", ToolGroup::Resize, "Custom size\u{2026}", "Resize\u{2026}", true),
     a("upscale-2x", ToolGroup::Upscale, "2\u{d7} Fast", "Upscale 2\u{d7} (Fast)", false),
-    a("upscale-4x", ToolGroup::Upscale, "4\u{d7} Standard", "Upscale 4\u{d7} (Standard)", false),
     a("upscale-4x-hq", ToolGroup::Upscale, "Upscale", "Upscale", false),
+    a("upscale-4x", ToolGroup::Upscale, "Quick Upscale", "Quick Upscale", false),
     a("upscale-art", ToolGroup::Upscale, "Enhance Artwork", "Upscale Artwork", false),
     a("upscale", ToolGroup::Upscale, "Custom Resolution\u{2026}", "Upscale to a custom size\u{2026}", true),
     a("remove-bg", ToolGroup::Background, "Remove Background", "Remove Background", false),
@@ -377,11 +377,23 @@ pub const TOOL_ACTIONS: &[ToolAction] = &[
 
 /// Tools left out of every menu: Sharpen Blur because its model is not
 /// published yet; Automatic Restoration because on real old photos it did
-/// not do a good enough job (Eli's call, 2026-12-07); 2x Fast and 4x
-/// Standard because Upscale (SeedVR2) replaced them, and Enhance Faces
-/// because it invented faces (Eli's calls, 2026-12-08). The engine and
-/// `rcc-cli --tool ...` still have the upscalers and Automatic Restoration.
-pub const TOOLS_UNAVAILABLE: &[&str] = &["restore-deblur", "restore", "upscale-2x", "upscale-4x", "restore-faces"];
+/// not do a good enough job (Eli's call, 2026-12-07); 2x Fast because
+/// Upscale (SeedVR2) replaced it, and Enhance Faces because it invented
+/// faces (Eli's calls, 2026-12-08); Enhance Artwork, Custom Resolution,
+/// Remove Noise, Repair Scratches and Remove Metadata because Eli kept the
+/// tools to Resize, Upscale (Best and Quick), Remove Background and
+/// Colorize (2026-12-08). Their models are no longer in the add-on.
+pub const TOOLS_UNAVAILABLE: &[&str] = &[
+    "restore-deblur",
+    "restore",
+    "upscale-2x",
+    "restore-faces",
+    "upscale-art",
+    "upscale",
+    "restore-denoise",
+    "restore-scratches",
+    "strip-metadata",
+];
 
 pub fn tool_actions() -> Vec<ToolAction> {
     TOOL_ACTIONS.iter().copied().filter(|t| !TOOLS_UNAVAILABLE.contains(&t.id)).collect()
@@ -410,8 +422,8 @@ pub fn tool_group_label(group: ToolGroup) -> Option<&'static str> {
     match group {
         ToolGroup::Resize => Some("Resize Image"),
         ToolGroup::Upscale => Some("AI Upscale"),
-        ToolGroup::Restore => Some("Restore Photo"),
-        ToolGroup::Background | ToolGroup::Metadata | ToolGroup::Addon => None,
+        // Colorize is the only one left: on its own, not in a submenu.
+        ToolGroup::Restore | ToolGroup::Background | ToolGroup::Metadata | ToolGroup::Addon => None,
     }
 }
 
@@ -501,12 +513,14 @@ mod tools_tests {
     #[test]
     fn without_the_addon_the_menu_has_the_plain_tools_and_a_way_to_get_the_rest() {
         let ids: Vec<&str> = tool_menu(false).iter().map(|t| t.id).collect();
-        assert_eq!(ids, ["resize-50", "resize-1920", "resize", "strip-metadata", "ai-tools"]);
+        assert_eq!(ids, ["resize-50", "resize-1920", "resize", "ai-tools"]);
         assert!(tool_menu(false).last().unwrap().opens_app);
         let all: Vec<&str> = tool_menu(true).iter().map(|t| t.id).collect();
         assert!(all.contains(&"upscale-4x-hq") && all.contains(&"remove-bg") && all.contains(&"restore-colorize"));
-        assert!(!all.contains(&"restore") && !all.contains(&"restore-faces") && !all.contains(&"upscale-4x"));
+        // Eli's four tools, and nothing else.
+        assert_eq!(all, ["resize-50", "resize-1920", "resize", "upscale-4x-hq", "upscale-4x", "remove-bg", "restore-colorize"]);
         assert_eq!(tool_action("upscale-4x-hq").unwrap().flat, "Upscale");
+        assert_eq!(tool_action("upscale-4x").unwrap().flat, "Quick Upscale");
         assert!(!all.contains(&"ai-tools"));
         // The entry is not a tool that can be run.
         assert!(tool_action("ai-tools").is_none());
