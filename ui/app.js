@@ -35,6 +35,7 @@ const state = {
   normalize: false,
   dest: null,
   gpu: true,
+  mode: "convert",    // convert | tools (the image tools panel)
   phase: "idle",      // idle | running | done
   jobs: [],           // queue of {id, fileIds, paths, options}
   job: null,
@@ -148,8 +149,21 @@ function render() {
   $("total").textContent = bytes(total);
   $("btn-add").hidden = $("btn-clear").hidden = state.phase === "running";
 
-  renderTargets(gs);
-  renderOptions(gs);
+  // Image tools are offered as soon as there is a picture to use them on.
+  const canTool = Tools.pictures().length > 0;
+  if (!canTool && state.phase !== "running") state.mode = "convert";
+  const tools = state.mode === "tools";
+  $("mode").hidden = !canTool;
+  for (const b of $("mode").children) b.setAttribute("aria-pressed", String(b.dataset.v === state.mode));
+  $("pane-convert").hidden = tools;
+  $("pane-tools").hidden = !tools;
+  $("btn-preview").hidden = true;
+  if (tools) Tools.renderPanel();
+  else {
+    renderTargets(gs);
+    renderOptions(gs);
+  }
+  document.querySelector(".panel-scroll").inert = state.phase === "running";
   renderList(gs);
   renderFoot(gs);
   renderSummary();
@@ -251,6 +265,10 @@ function updateRow(f, row, target) {
   meta.className = "meta";
   row.querySelector(".remove").hidden = state.phase === "running";
   let key, build;
+  if (f.status === "done" && f.note) {
+    // What a tool did or could not do ("Applied noise removal, 2 faces").
+    meta.textContent = f.note; meta.title = f.note;
+  }
   if (f.status === "failed") {
     meta.textContent = f.error; meta.className = "meta err"; meta.title = f.error;
     key = "failed"; build = () => [el("span", { class: "pill bad" }, "Failed")];
@@ -268,7 +286,7 @@ function updateRow(f, row, target) {
   } else if (f.status === "queued") {
     meta.textContent = base; key = "queued"; build = () => [el("span", { class: "pill" }, "Waiting")];
   } else if (f.status === "done") {
-    meta.textContent = base;
+    if (!f.note) meta.textContent = base;
     const saved = f.outBytes && f.outBytes < f.size ? ` · −${Math.round(100 - (100 * f.outBytes) / f.size)}%` : "";
     const text = f.merged ? "Added" : f.outBytes ? bytes(f.outBytes) + saved : "Done";
     key = "done:" + text;
@@ -280,7 +298,7 @@ function updateRow(f, row, target) {
     meta.textContent = base; key = "skipped:" + f.note; build = () => [el("span", { class: "pill" }, f.note || "Skipped")];
   } else {
     meta.textContent = base;
-    const plan = planFor(f, target);
+    const plan = state.mode === "tools" ? Tools.planFor(f) : planFor(f, target);
     key = "idle:" + plan.label + plan.active;
     build = () => [el("span", { class: "pill" + (plan.active ? " accent" : "") }, plan.label)];
   }
@@ -302,7 +320,7 @@ function renderFoot(gs) {
     go.textContent = "Cancel";
     go.disabled = false;
     why.hidden = false;
-    why.textContent = `Converting… ${done} of ${state.files.length} done`;
+    why.textContent = `${state.mode === "tools" ? "Working" : "Converting"}… ${done} of ${state.files.length} done`;
     $("overall").hidden = false;
     const frac = state.files.reduce((a, f) => a + (["done", "skipped", "failed"].includes(f.status) ? 1 : f.progress || 0), 0) / state.files.length;
     $("overall").firstElementChild.style.width = Math.round(frac * 100) + "%";
@@ -316,6 +334,7 @@ function renderFoot(gs) {
     go.disabled = false;
     return;
   }
+  if (state.mode === "tools") return Tools.refreshFoot();
   const n = activeCount(gs);
   const squeezeOnly = state.compress === "size" || gs.every((g) => targetOf(g) === "same");
   const verb = squeezeOnly ? "Compress" : "Convert";
@@ -337,10 +356,10 @@ function renderSummary() {
   const files = (n) => `${n} ${n === 1 ? "file" : "files"}`;
   let title;
   if (t.cancelled) title = t.done ? `Cancelled after ${files(t.done)}` : "Cancelled";
-  else if (t.failed && t.done) title = `${files(t.done)} converted, ${t.failed} failed`;
-  else if (t.failed) title = t.failed === 1 ? "That file could not be converted" : `${t.failed} files could not be converted`;
-  else if (t.done) title = `${files(t.done)} ${t.squeezed ? "compressed" : "converted"}`;
-  else title = "Nothing needed converting";
+  else if (t.failed && t.done) title = `${files(t.done)} ${t.tool ? "done" : "converted"}, ${t.failed} failed`;
+  else if (t.failed) title = t.tool ? (t.failed === 1 ? "That picture could not be processed" : `${t.failed} pictures could not be processed`) : t.failed === 1 ? "That file could not be converted" : `${t.failed} files could not be converted`;
+  else if (t.done) title = t.tool ? `${t.done} ${t.done === 1 ? "picture" : "pictures"} done` : `${files(t.done)} ${t.squeezed ? "compressed" : "converted"}`;
+  else title = t.tool ? "Nothing needed doing" : "Nothing needed converting";
   // "Fit in N MB" has one question that matters: did it fit?
   if (t.target && !t.cancelled) {
     const fit = t.final <= t.target;
@@ -356,7 +375,7 @@ function renderSummary() {
   }
   $("summary-title").textContent = title;
   let sub = "";
-  if (t.done && t.inBytes) {
+  if (t.done && t.inBytes && !t.tool) {
     sub = `${bytes(t.inBytes)} → ${bytes(t.outBytes)}`;
     if (t.outBytes < t.inBytes * 0.97) sub += `, ${Math.round(100 - (100 * t.outBytes) / t.inBytes)}% smaller`;
   }
@@ -381,6 +400,7 @@ async function pumpThumbs() {
 
 // ----------------------------------------------------------------- running
 function buildJobs() {
+  if (state.mode === "tools") return Tools.jobs();
   const jobs = [];
   if (state.compress === "size") {
     // One job for everything: the size limit is shared across all the files.
@@ -422,7 +442,7 @@ function start() {
   if (!state.jobs.length) return;
   state.phase = "running";
   state.totals = { done: 0, skipped: 0, failed: 0, cancelled: false, inBytes: 0, outBytes: 0, ms: 0, outputs: [], target: 0, final: 0,
-    before: state.files.reduce((a, f) => a + f.size, 0), squeezed: state.jobs.every((j) => !j.options.to && !j.merge) };
+    before: state.files.reduce((a, f) => a + f.size, 0), squeezed: state.jobs.every((j) => !j.options.to && !j.merge), tool: state.jobs.some((j) => j.tool) };
   state.began = performance.now();
   for (const j of state.jobs) for (const id of j.fileIds) { const f = state.files.find((x) => x.id === id); f.status = "queued"; f.progress = 0; }
   render();
@@ -459,7 +479,7 @@ B.onJobEvent(({ job, event: e }) => {
     case "itemProgress": if (f) { f.status = "running"; f.progress = e.fraction; } break;
     case "itemDone":
       if (!f) break;
-      if (e.output) { f.status = "done"; f.output = e.output; f.outBytes = j.merge ? 0 : e.outBytes; f.merged = j.merge; }
+      if (e.output) { f.status = "done"; f.output = e.output; f.outBytes = j.merge ? 0 : e.outBytes; f.merged = j.merge; f.note = j.tool ? e.note : null; }
       else { f.status = "skipped"; f.note = e.note || "Skipped"; }
       break;
     case "itemFailed": if (f) { f.status = e.error === "Cancelled" ? "skipped" : "failed"; f.error = e.error; f.note = "Cancelled"; } break;
@@ -480,11 +500,24 @@ B.onJobEvent(({ job, event: e }) => {
 });
 
 // ------------------------------------------------------------------ wiring
+async function go() {
+  resetResults();
+  if (state.mode === "tools") {
+    // An AI tool may first need its model: ask, download, then start.
+    const pics = Tools.pictures();
+    $("btn-go").disabled = true;
+    const ready = await Tools.ensure(pics.map((f) => f.path), Tools.options());
+    $("btn-go").disabled = false;
+    if (!ready) return;
+  }
+  start();
+}
 $("btn-go").onclick = () => {
   if (state.phase === "running") { B.cancel(); $("btn-go").disabled = true; $("btn-go").textContent = "Stopping…"; }
   else if (state.phase === "done" && state.totals.outputs[0]) B.reveal(state.totals.outputs[0]);
-  else { resetResults(); start(); }
+  else go();
 };
+$("mode").onclick = (e) => { const v = e.target.dataset?.v; if (v && state.phase !== "running") { resetResults(); state.mode = v; localStorage.setItem("rcc.mode", v); render(); } };
 $("btn-again").onclick = () => { state.files = []; state.phase = "idle"; state.totals = null; render(); };
 $("btn-choose").onclick = $("btn-add").onclick = async () => addPaths(await B.pickFiles());
 $("btn-choose-folder").onclick = async () => { const d = await B.pickFolder("Choose a folder to convert"); if (d) addPaths([d]); };
@@ -522,6 +555,9 @@ async function loadSettings() {
   $("about").textContent = "RightClick Convert " + (settings.version || "");
   $("set-naming").value = settings.naming || "paren";
   $("set-desktop").checked = !!settings.desktopShortcut;
+  $("set-ai-backend").value = settings.aiBackend || "auto";
+  $("set-ai-memory").value = String(settings.aiMemoryMb || 0);
+  $("set-ask-download").checked = settings.askDownload !== false;
   $("tip-action").hidden = settings.menu;
   const fm = MAC ? "Finder" : "File Explorer";
   // The Microsoft Store copy: Windows adds the menu itself, as one "RightClick Convert" entry.
@@ -532,9 +568,19 @@ async function loadSettings() {
     return;
   }
   if (!settings.menu) $("tip-text").innerHTML = `<b>Faster:</b> add <b>RightClick Convert</b> to the right-click menu in ${fm}.`;
-  else $("tip-text").innerHTML = `<b>Faster:</b> right-click files in ${fm} and choose <b>Convert</b> or <b>Compress</b>.`;
+  else $("tip-text").innerHTML = `<b>Faster:</b> right-click files in ${fm} and choose <b>Convert</b>, <b>Compress</b> or <b>Image Tools</b>.`;
 }
-$("btn-settings").onclick = () => $("settings").showModal();
+$("btn-settings").onclick = () => { $("settings").showModal(); Tools.renderModels(); };
+$("set-ai-backend").onchange = (e) => { settings.aiBackend = e.target.value; B.setSettings({ aiBackend: e.target.value }); };
+$("set-ai-memory").onchange = (e) => { settings.aiMemoryMb = Number(e.target.value) || null; B.setSettings({ aiMemoryMb: Number(e.target.value) || null }); };
+$("set-ask-download").onchange = (e) => { settings.askDownload = e.target.checked; B.setSettings({ askDownload: e.target.checked }); };
+$("models-import").onclick = async () => {
+  const folder = await B.pickFolder("Choose the folder with the model files");
+  if (!folder) return;
+  const r = await B.importModels(folder);
+  $("models-used").textContent = r.error || (r.added.length ? `Added ${r.added.length}` : "No model files were found there");
+  setTimeout(() => Tools.renderModels(), r.error || !r.added.length ? 3500 : 0);
+};
 $("settings-close").onclick = () => $("settings").close();
 $("settings").addEventListener("click", (e) => { if (e.target === $("settings")) $("settings").close(); });
 $("set-menu").onchange = async (e) => { e.target.checked = await B.setMenu(e.target.checked); loadSettings(); };
@@ -575,11 +621,12 @@ function receive(payload) {
     state.compress = "size";
     setTimeout(() => { $("size-mb").focus(); $("size-mb").select(); }, 150);
   }
+  if (payload?.tool && state.phase !== "running") { resetResults(); Tools.open(payload.tool); }
   return addPaths(paths).then(render);
 }
 B.onFiles(receive);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && state.phase === "idle" && state.files.length && !$("btn-go").disabled && !$("settings").open && e.target.tagName !== "BUTTON" && e.target.tagName !== "SELECT") start();
+  if (e.key === "Enter" && state.phase === "idle" && state.files.length && !$("btn-go").disabled && !document.querySelector("dialog[open]") && e.target.tagName !== "BUTTON" && e.target.tagName !== "SELECT") go();
 });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -588,7 +635,7 @@ const MAC = /Mac/.test(navigator.platform || navigator.userAgent);
 if (MAC) {
   document.documentElement.classList.add("mac");
   for (const el of document.querySelectorAll("[data-mac]")) el.innerHTML = el.dataset.mac;
-  $("tip-text").innerHTML = "<b>Faster:</b> right-click files in Finder and choose <b>Convert</b> or <b>Compress</b>.";
+  $("tip-text").innerHTML = "<b>Faster:</b> right-click files in Finder and choose <b>Convert</b>, <b>Compress</b> or <b>Image Tools</b>.";
 }
 
 (async function init() {
@@ -597,6 +644,8 @@ if (MAC) {
   if (state.compress === "size") state.compress = "off";
   state.sizeMb = Number(localStorage.getItem("rcc.sizeMb")) || 10;
   state.catalog = await B.catalog();
+  state.mode = localStorage.getItem("rcc.mode") === "tools" ? "tools" : "convert";
+  await Tools.init();
   render();
   B.win.show();
   receive(await B.initialFiles());

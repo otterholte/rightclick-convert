@@ -21,6 +21,7 @@ mod setup;
 
 use rcc_engine::catalog::{self, compress_target, ext_of, kind_of, Kind};
 use rcc_engine::run::{run, Event, Summary};
+use rcc_engine::tools::{self, models, ToolOptions};
 use rcc_engine::{Level, Naming, Options};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -37,7 +38,8 @@ enum Mode {
     Quick { action: String, files: Vec<PathBuf>, gathered: bool },
     /// "More options…" from the right-click menu. `target_size` opens it
     /// ready to fit the files under a size.
-    Open { files: Vec<PathBuf>, gathered: bool, target_size: bool },
+    /// `tool` opens it on an image tool that needs a size typed in.
+    Open { files: Vec<PathBuf>, gathered: bool, target_size: bool, tool: Option<String> },
     InstallMenu,
     RemoveMenu,
     /// Run by the installer after copying files. `quiet` skips opening the app.
@@ -64,6 +66,7 @@ fn parse_args(args: &[String]) -> Mode {
     let mut open = false;
     let mut gathered = false;
     let mut target_size = false;
+    let mut tool: Option<String> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -77,6 +80,10 @@ fn parse_args(args: &[String]) -> Mode {
                 open = true;
             }
             "--quick" => quick = it.next().cloned(),
+            "--tool" => {
+                tool = it.next().cloned().filter(|id| catalog::tool_action(id).is_some());
+                open = true;
+            }
             "--open" => open = true,
             "--list" => {
                 if let Some(p) = it.next() {
@@ -90,7 +97,7 @@ fn parse_args(args: &[String]) -> Mode {
     }
     match quick {
         Some(action) if !files.is_empty() => Mode::Quick { action, files, gathered },
-        _ if open => Mode::Open { files, gathered, target_size },
+        _ if open => Mode::Open { files, gathered, target_size, tool },
         _ => Mode::App { files },
     }
 }
@@ -221,6 +228,10 @@ struct AppState {
     cancel: Arc<AtomicBool>,
     initial: Mutex<Vec<PathBuf>>,
     target_size: AtomicBool,
+    /// The image tool the window should open on.
+    tool: Mutex<Option<String>>,
+    /// Stops a model download started from the window.
+    stop_download: Arc<AtomicBool>,
 }
 
 #[derive(Serialize, Clone)]
@@ -231,7 +242,9 @@ struct JobEvent<'a> {
 
 #[tauri::command]
 fn convert(app: AppHandle, state: tauri::State<AppState>, job: String, paths: Vec<String>, mut options: Options) {
-    options.naming = settings::load().naming;
+    let s = settings::load();
+    options.naming = s.naming;
+    apply_ai_settings(&mut options, &s);
     let cancel = state.cancel.clone();
     cancel.store(false, Ordering::Relaxed);
     std::thread::spawn(move || {
@@ -266,7 +279,186 @@ fn initial_files(state: tauri::State<AppState>) -> serde_json::Value {
         .into_iter()
         .map(|p| p.to_string_lossy().to_string())
         .collect();
-    serde_json::json!({ "paths": files, "targetSize": state.target_size.swap(false, Ordering::Relaxed) })
+    serde_json::json!({
+        "paths": files,
+        "targetSize": state.target_size.swap(false, Ordering::Relaxed),
+        "tool": state.tool.lock().unwrap().take(),
+    })
+}
+
+// -------------------------------------------------------------- image tools
+
+/// Hardware choices live in Settings, not in each job.
+fn apply_ai_settings(options: &mut Options, s: &settings::Settings) {
+    if let Some(t) = options.tool.as_mut() {
+        t.backend = s.ai_backend;
+        t.memory_mb = s.ai_memory_mb;
+    }
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ModelNeed {
+    id: String,
+    name: String,
+    bytes: u64,
+}
+
+fn needs(missing: &[&'static models::Model]) -> Vec<ModelNeed> {
+    missing.iter().map(|m| ModelNeed { id: m.id.clone(), name: m.name.clone(), bytes: m.bytes }).collect()
+}
+
+/// The menu of image tools, for the window.
+#[tauri::command]
+fn tool_catalog() -> serde_json::Value {
+    let actions: Vec<serde_json::Value> = catalog::tool_actions()
+        .iter()
+        .map(|t| serde_json::json!({ "id": t.id, "label": t.label, "flat": t.flat, "group": t.group, "opensApp": t.opens_app }))
+        .collect();
+    let exts: Vec<&str> = catalog::all_exts().into_iter().map(|(e, _)| e).filter(|e| catalog::tools_ext(e)).collect();
+    serde_json::json!({ "actions": actions, "exts": exts })
+}
+
+/// What a job needs before it can start: models still to download, or the
+/// reason AI tools cannot run here at all.
+#[tauri::command(async)]
+fn tool_needs(paths: Vec<String>, options: Options) -> serde_json::Value {
+    let Some(t) = options.tool.as_ref() else { return serde_json::json!({ "missing": [], "bytes": 0 }) };
+    if !t.uses_ai() {
+        return serde_json::json!({ "missing": [], "bytes": 0 });
+    }
+    let problem = tools::runtime::check().err().map(|e| e.to_string());
+    let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let missing = models::missing(&t.models_for(&inputs));
+    let bytes: u64 = missing.iter().map(|m| m.bytes).sum();
+    serde_json::json!({ "problem": problem, "missing": needs(&missing), "bytes": bytes })
+}
+
+#[tauri::command(async)]
+fn models_status() -> serde_json::Value {
+    serde_json::json!({ "models": models::status(), "engine": tools::engine_info() })
+}
+
+/// Download models; progress arrives as `models-event`.
+#[tauri::command]
+fn models_install(app: AppHandle, state: tauri::State<AppState>, ids: Vec<String>) {
+    let stop = state.stop_download.clone();
+    stop.store(false, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let last = Mutex::new(std::time::Instant::now());
+        let result = tools::install(&ids, &stop, &|m, have, done, total| {
+            let mut last = last.lock().unwrap();
+            if last.elapsed().as_millis() < 100 && have < m.bytes {
+                return;
+            }
+            *last = std::time::Instant::now();
+            let _ = app.emit("models-event", serde_json::json!({ "type": "progress", "id": m.id, "name": m.name, "have": have, "bytes": m.bytes, "done": done, "total": total }));
+        });
+        let _ = app.emit(
+            "models-event",
+            match result {
+                Ok(()) => serde_json::json!({ "type": "done" }),
+                Err(e) if stop.load(Ordering::Relaxed) => serde_json::json!({ "type": "cancelled", "error": e.to_string() }),
+                Err(e) => serde_json::json!({ "type": "failed", "error": format!("{e:#}") }),
+            },
+        );
+    });
+}
+
+#[tauri::command]
+fn models_cancel(state: tauri::State<AppState>) {
+    state.stop_download.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command(async)]
+fn models_remove(id: String) -> Option<String> {
+    models::remove(&id).err().map(|e| format!("{e:#}"))
+}
+
+/// Install models from a folder (the offline package).
+#[tauri::command(async)]
+fn models_import(folder: String) -> serde_json::Value {
+    match models::import_folder(Path::new(&folder)) {
+        Ok(added) => serde_json::json!({ "added": added }),
+        Err(e) => serde_json::json!({ "added": [], "error": format!("{e:#}") }),
+    }
+}
+
+/// A before and after of one picture, made on a small piece of it so it
+/// takes a moment instead of minutes.
+#[tauri::command(async)]
+fn tool_preview(path: String, mut options: Options) -> serde_json::Value {
+    use base64::Engine;
+    let fail = |e: String| serde_json::json!({ "error": e });
+    let s = settings::load();
+    apply_ai_settings(&mut options, &s);
+    let Some(t) = options.tool.clone() else { return fail("No tool was chosen".into()) };
+    let loaded = match rcc_engine::image_conv::load(Path::new(&path), None) {
+        Ok(l) => l,
+        Err(e) => return fail(format!("{e:#}")),
+    };
+    let px = loaded.px;
+    let (full_w, full_h) = (px.w, px.h);
+    // Tools that work on fine detail are shown on a piece at full size;
+    // tools that look at the whole picture get the whole picture, smaller.
+    let piece = match t.tool {
+        tools::Tool::Upscale => Some(160u32),
+        tools::Tool::Denoise | tools::Tool::Deblur => Some(384),
+        _ => None,
+    };
+    let before = match piece {
+        Some(side) => {
+            let (w, h) = (px.w.min(side), px.h.min(side));
+            let (x0, y0) = ((px.w - w) / 2, (px.h - h) / 2);
+            let step = if px.alpha { 4 } else { 3 };
+            let mut data = Vec::with_capacity((w * h) as usize * step);
+            for y in y0..y0 + h {
+                let row = ((y * px.w + x0) as usize) * step;
+                data.extend_from_slice(&px.data[row..row + w as usize * step]);
+            }
+            rcc_engine::image_conv::Pixels { w, h, alpha: px.alpha, data }
+        }
+        None => match px.fit(900) {
+            Ok(p) => p,
+            Err(e) => return fail(format!("{e:#}")),
+        },
+    };
+    let dir = std::env::temp_dir().join(format!("rcc-preview-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    if std::fs::create_dir_all(&dir).is_err() {
+        return fail("Could not make a temporary folder".into());
+    }
+    let source = dir.join("preview.png");
+    let encoded = rcc_engine::image_conv::encode(&before, "png", Level::Off, None).and_then(|b| Ok(std::fs::write(&source, b)?));
+    if let Err(e) = encoded {
+        return fail(format!("{e:#}"));
+    }
+    options.out_dir = Some(dir.clone());
+    if let Some(tool) = options.tool.as_mut() {
+        // A custom size was chosen for the whole picture, not for this piece.
+        if piece.is_some() && (tool.width.is_some() || tool.height.is_some()) {
+            let (bw, bh) = (tool.width.unwrap_or(u32::MAX) as f64 / full_w as f64, tool.height.unwrap_or(u32::MAX) as f64 / full_h as f64);
+            tool.scale = bw.min(bh).clamp(1.0, 8.0) as f32;
+            tool.width = None;
+            tool.height = None;
+        }
+        tool.format = Some("png".into());
+    }
+    let cancel = AtomicBool::new(false);
+    let result = tools::run_one(&source, &options, &cancel, &|_| {});
+    let url = |p: &Path| std::fs::read(p).ok().map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
+    let out = match result {
+        Ok(done) => serde_json::json!({
+            "before": url(&source),
+            "after": done.output.as_deref().and_then(url),
+            "note": done.note,
+            "piece": piece.is_some(),
+        }),
+        Err(e) => fail(format!("{e:#}")),
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    out
 }
 
 #[cfg(target_os = "macos")]
@@ -336,6 +528,9 @@ fn get_settings() -> serde_json::Value {
         "desktopShortcut": setup::desktop_shortcut_exists(),
         "version": env!("CARGO_PKG_VERSION"),
         "store": store_copy(),
+        "aiBackend": s.ai_backend,
+        "aiMemoryMb": s.ai_memory_mb,
+        "askDownload": s.ask_download,
     })
 }
 
@@ -353,6 +548,15 @@ fn set_settings(patch: serde_json::Value) {
     }
     if let Some(v) = patch.get("onboarded").and_then(|v| v.as_bool()) {
         s.onboarded = v;
+    }
+    if let Some(v) = patch.get("aiBackend").and_then(|v| v.as_str()).and_then(tools::runtime::Backend::parse) {
+        s.ai_backend = v;
+    }
+    if let Some(v) = patch.get("aiMemoryMb") {
+        s.ai_memory_mb = v.as_u64().filter(|mb| *mb >= 256);
+    }
+    if let Some(v) = patch.get("askDownload").and_then(|v| v.as_bool()) {
+        s.ask_download = v;
     }
     settings::save(&s);
 }
@@ -390,8 +594,12 @@ fn set_menu(on: bool) -> bool {
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct QuickInfo {
-    /// "convert", "compress" or "combine".
+    /// "convert", "compress", "combine" or "tool".
     verb: String,
+    /// For a tool: what to say while it works and when it is done
+    /// ("Upscaling", "Upscaled").
+    doing: Option<String>,
+    finished: Option<String>,
     /// Display name of the target format, when converting.
     target: Option<String>,
     total: usize,
@@ -405,6 +613,29 @@ struct QuickState {
     summary: Mutex<Option<Summary>>,
     cancel: AtomicBool,
     app: Mutex<Option<AppHandle>>,
+    /// The model download this job is waiting on, as last told to the toast.
+    download: Mutex<Option<serde_json::Value>>,
+    /// The answer to "download these models?".
+    consent: (Mutex<Option<bool>>, std::sync::Condvar),
+}
+
+/// What the toast says for each tool.
+fn tool_words(id: &str) -> (&'static str, &'static str) {
+    match id {
+        "resize-50" | "resize-1920" | "resize" => ("Resizing", "Resized"),
+        "upscale-2x" => ("Upscaling 2\u{d7}", "Upscaled 2\u{d7}"),
+        "upscale-art" => ("Upscaling artwork", "Artwork upscaled 4\u{d7}"),
+        "upscale-4x" | "upscale-4x-hq" | "upscale" => ("Upscaling 4\u{d7}", "Upscaled 4\u{d7}"),
+        "remove-bg" => ("Removing the background", "Background removed"),
+        "restore" => ("Restoring", "Restored"),
+        "restore-faces" => ("Enhancing faces", "Faces enhanced"),
+        "restore-deblur" => ("Removing blur", "Blur removed"),
+        "restore-denoise" => ("Removing noise", "Noise removed"),
+        "restore-scratches" => ("Repairing scratches", "Scratches repaired"),
+        "restore-colorize" => ("Colorizing", "Colorized"),
+        "strip-metadata" => ("Removing metadata", "Metadata removed"),
+        _ => ("Working", "Done"),
+    }
 }
 
 fn quick_options(action: &str, files: &[PathBuf]) -> (Options, QuickInfo) {
@@ -415,7 +646,17 @@ fn quick_options(action: &str, files: &[PathBuf]) -> (Options, QuickInfo) {
         .iter()
         .map(|f| f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
         .collect();
-    let mut info = QuickInfo { verb: "convert".into(), target: None, total: files.len(), names };
+    let mut info = QuickInfo { verb: "convert".into(), doing: None, finished: None, target: None, total: files.len(), names };
+    if let Some(mut tool) = catalog::tool_action(action).and_then(|a| ToolOptions::from_action(a.id)) {
+        tool.backend = s.ai_backend;
+        tool.memory_mb = s.ai_memory_mb;
+        opts.tool = Some(tool);
+        let (doing, finished) = tool_words(action);
+        info.verb = "tool".into();
+        info.doing = Some(doing.into());
+        info.finished = Some(finished.into());
+        return (opts, info);
+    }
     match action {
         "compress" | "compress-light" | "compress-max" => {
             opts.compress = match action {
@@ -463,7 +704,63 @@ fn quick_state(state: tauri::State<Arc<QuickState>>) -> serde_json::Value {
         "info": state.info,
         "events": *state.events.lock().unwrap(),
         "summary": *state.summary.lock().unwrap(),
+        "download": *state.download.lock().unwrap(),
     })
+}
+
+/// The answer to the toast's "download these models?".
+#[tauri::command]
+fn quick_download(state: tauri::State<Arc<QuickState>>, ok: bool) {
+    *state.consent.0.lock().unwrap() = Some(ok);
+    state.consent.1.notify_all();
+}
+
+/// Before a right-click tool starts: make sure its models are here, asking
+/// first (with sizes) unless the user has said not to. `Err` is why the job
+/// cannot run; `Ok(false)` means the user said no.
+fn quick_models(st: &QuickState, opts: &Options, files: &[PathBuf]) -> Result<bool, String> {
+    let Some(t) = opts.tool.as_ref().filter(|t| t.uses_ai()) else { return Ok(true) };
+    tools::runtime::check().map_err(|e| e.to_string())?;
+    let missing = models::missing(&t.models_for(files));
+    if missing.is_empty() {
+        return Ok(true);
+    }
+    let total: u64 = missing.iter().map(|m| m.bytes).sum();
+    let tell = |value: serde_json::Value| {
+        *st.download.lock().unwrap() = Some(value.clone());
+        if let Some(app) = st.app.lock().unwrap().as_ref() {
+            let _ = app.emit("quick-download", value);
+        }
+    };
+    if settings::load().ask_download {
+        tell(serde_json::json!({ "state": "ask", "models": needs(&missing), "total": total }));
+        let mut answer = st.consent.0.lock().unwrap();
+        while answer.is_none() && !st.cancel.load(Ordering::Relaxed) {
+            answer = st.consent.1.wait_timeout(answer, std::time::Duration::from_millis(200)).unwrap().0;
+        }
+        if *answer != Some(true) {
+            return Ok(false);
+        }
+    }
+    let ids: Vec<&str> = missing.iter().map(|m| m.id.as_str()).collect();
+    let last = Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    tell(serde_json::json!({ "state": "progress", "name": missing[0].name, "done": 0, "total": total }));
+    let result = tools::install(&ids, &st.cancel, &|m, _have, done, total| {
+        let mut last = last.lock().unwrap();
+        if last.elapsed().as_millis() < 100 && done < total {
+            return;
+        }
+        *last = std::time::Instant::now();
+        tell(serde_json::json!({ "state": "progress", "name": m.name, "done": done, "total": total }));
+    });
+    match result {
+        Ok(()) => {
+            tell(serde_json::json!({ "state": "done" }));
+            Ok(true)
+        }
+        Err(_) if st.cancel.load(Ordering::Relaxed) => Ok(false),
+        Err(e) => Err(format!("{e:#}")),
+    }
 }
 
 #[tauri::command]
@@ -486,6 +783,8 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         summary: Mutex::new(None),
         cancel: AtomicBool::new(false),
         app: Mutex::new(None),
+        download: Mutex::new(None),
+        consent: (Mutex::new(None), std::sync::Condvar::new()),
     });
 
     // Start converting immediately; the toast catches up when it has drawn.
@@ -493,6 +792,21 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
     let worker = std::thread::spawn(move || {
         let st = worker_state.clone();
         let last_progress = Mutex::new(std::time::Instant::now());
+        // A tool may first need its model, once.
+        let stopped = match quick_models(&st, &opts, &files) {
+            Ok(true) => None,
+            Ok(false) => Some(Summary { cancelled: true, ..Default::default() }),
+            Err(e) => Some(Summary { failed: files.len(), first_error: Some(e), ..Default::default() }),
+        };
+        if let Some(summary) = stopped {
+            let event = Event::Finished(summary.clone());
+            st.events.lock().unwrap().push(event.clone());
+            if let Some(app) = st.app.lock().unwrap().as_ref() {
+                let _ = app.emit("quick-event", event);
+            }
+            *worker_state.summary.lock().unwrap() = Some(summary);
+            return;
+        }
         let summary = run(&files, &opts, &st.cancel, &|event: Event| {
             if matches!(event, Event::ItemProgress { .. }) {
                 let mut last = last_progress.lock().unwrap();
@@ -513,7 +827,7 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
     let setup_state = state.clone();
     let app = tauri::Builder::default()
         .manage(state)
-        .invoke_handler(tauri::generate_handler![quick_state, quick_close, open_app, reveal])
+        .invoke_handler(tauri::generate_handler![quick_state, quick_close, quick_download, open_app, reveal])
         .setup(move |app| {
             // A Mac toast is not an app of its own: no Dock icon, no menu bar.
             #[cfg(target_os = "macos")]
@@ -584,17 +898,18 @@ fn split_args(args: Vec<String>) -> (Vec<String>, Vec<PathBuf>) {
     (args[..cut].to_vec(), files)
 }
 
-fn run_app(files: Vec<PathBuf>, target_size: bool) {
+fn run_app(files: Vec<PathBuf>, target_size: bool, tool: Option<String>) {
     let state = AppState::default();
     *state.initial.lock().unwrap() = files;
     state.target_size.store(target_size, Ordering::Relaxed);
+    *state.tool.lock().unwrap() = tool;
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // A second launch hands its files to the window that is already open.
-            let (files, target_size) = match parse_args(&argv[1..]) {
-                Mode::App { files } => (files, false),
-                Mode::Open { files, target_size, .. } => (files, target_size),
-                _ => (vec![], false),
+            let (files, target_size, tool) = match parse_args(&argv[1..]) {
+                Mode::App { files } => (files, false, None),
+                Mode::Open { files, target_size, tool, .. } => (files, target_size, tool),
+                _ => (vec![], false, None),
             };
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -603,14 +918,15 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
             }
             if !files.is_empty() {
                 let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
-                let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size }));
+                let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size, "tool": tool }));
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu,
-            finish_onboarding, set_desktop_shortcut
+            finish_onboarding, set_desktop_shortcut, tool_catalog, tool_needs, tool_preview, models_status, models_install,
+            models_cancel, models_remove, models_import
         ])
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -668,7 +984,8 @@ fn run_app(files: Vec<PathBuf>, target_size: bool) {
                     }
                     let list: Vec<String> = files.iter().map(|p| p.to_string_lossy().to_string()).collect();
                     let target_size = flags.contains(&"--target-size");
-                    let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size }));
+                    let tool = flags.iter().position(|f| *f == "--tool").and_then(|i| flags.get(i + 1)).map(|t| t.to_string());
+                    let _ = app.emit("files-added", serde_json::json!({ "paths": list, "targetSize": target_size, "tool": tool }));
                 } else {
                     spawn_self(&flags, &files);
                 }
@@ -717,11 +1034,18 @@ fn main() {
             };
             run_quick(action, files);
         }
-        Mode::Open { files, gathered, target_size } => {
+        Mode::Open { files, gathered, target_size, tool } => {
             if gathered || files.len() != 1 {
-                run_app(files, target_size);
-            } else if let Some(all) = gather::gather(if target_size { "open-size" } else { "open" }, &files[0]) {
-                run_app(all, target_size);
+                run_app(files, target_size, tool);
+            } else {
+                let key = match (&tool, target_size) {
+                    (Some(t), _) => format!("open-tool-{t}"),
+                    (None, true) => "open-size".to_string(),
+                    (None, false) => "open".to_string(),
+                };
+                if let Some(all) = gather::gather(&key, &files[0]) {
+                    run_app(all, target_size, tool);
+                }
             }
         }
         Mode::App { files } => {
@@ -733,12 +1057,12 @@ fn main() {
                     let _ = integration::install();
                 });
             }
-            run_app(files, false)
+            run_app(files, false, None)
         }
         Mode::Setup { quiet } => {
             setup::install();
             if !quiet {
-                run_app(vec![], false);
+                run_app(vec![], false, None);
             }
         }
         Mode::Uninstall => setup::uninstall(),

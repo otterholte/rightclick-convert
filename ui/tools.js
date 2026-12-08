@@ -1,0 +1,315 @@
+// Image tools in the main window: resize, AI upscale, background removal,
+// photo restoration and metadata removal. Loaded before app.js, which calls
+// into `Tools`; everything here that needs app.js looks it up when called.
+const Tools = (() => {
+  const KINDS = [
+    { id: "resize", label: "Resize", hint: "Change the size. No AI, instant." },
+    { id: "upscale", label: "AI Upscale", hint: "Enlarge with added detail, for small or soft pictures." },
+    { id: "background", label: "Remove Background", hint: "Cuts out the subject. Saves a transparent PNG." },
+    { id: "restore", label: "Restore Photo", hint: "Repairs old, noisy or damaged photos." },
+    { id: "metadata", label: "Remove Metadata", hint: "Takes out location, camera details and dates. No quality loss." },
+  ];
+  const UPSCALE_MODELS = [
+    { id: "fast", label: "Standard", hint: "Quick, and right for most photos." },
+    { id: "quality", label: "High", hint: "High Quality: more detail, about 8 times slower." },
+    { id: "artwork", label: "Artwork", hint: "For drawings, anime and digital art." },
+    { id: "lanczos", label: "No AI", hint: "Plain smooth enlargement. Instant, adds no detail." },
+  ];
+  const RESTORE = [
+    { id: "restore", label: "Automatic", hint: "Looks at each photo and applies only what it needs." },
+    { id: "faces", label: "Enhance Faces", hint: "Sharpens faces. The rest of the photo is left alone." },
+    { id: "denoise", label: "Remove Noise", hint: "Cleans up grain and speckle." },
+    { id: "scratches", label: "Repair Scratches", hint: "Fills scratches, dust and tears on old prints." },
+  ];
+  const s = {
+    kind: "upscale",
+    resizeMode: "percent", percent: 50, width: 1920, height: 1920,
+    upModel: "fast", upSize: "4", upW: "", upH: "",
+    bg: "transparent", bgColour: "#ffffff", small: false,
+    restore: "restore", strength: "standard",
+    format: "",
+    exts: new Set(["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "gif"]),
+    available: new Set(["restore", "faces", "denoise", "scratches"]),
+  };
+  const usable = (f) => f.kind === "image" && s.exts.has(f.ext);
+  const pictures = () => state.files.filter(usable);
+  const num = (v) => { const n = Math.round(Number(v)); return n > 0 ? n : null; };
+
+  /** The engine's options for the current choices. */
+  function options() {
+    const t = { format: s.format || null };
+    if (s.kind === "resize") {
+      t.tool = "resize";
+      if (s.resizeMode === "percent") t.percent = Math.max(1, Number(s.percent) || 50);
+      else { t.width = num(s.width); t.height = num(s.height); }
+    } else if (s.kind === "upscale") {
+      t.tool = "upscale";
+      t.upscale = s.upModel;
+      if (s.upSize === "custom") { t.width = num(s.upW); t.height = num(s.upH); }
+      else t.scale = Number(s.upSize);
+    } else if (s.kind === "background") {
+      t.tool = "remove-background";
+      t.smallModel = s.small;
+      t.background = s.bg === "transparent" ? null : s.bg === "white" ? "#ffffff" : s.bg === "black" ? "#000000" : s.bgColour;
+    } else if (s.kind === "restore") {
+      t.tool = s.restore;
+      t.strength = s.strength;
+    } else t.tool = "strip-metadata";
+    return { outDir: state.dest, tool: t };
+  }
+  /** Why the current choices cannot run yet, or "". */
+  function problem() {
+    if (s.kind === "resize" && s.resizeMode === "size" && !num(s.width) && !num(s.height)) return "Type a width or a height.";
+    if (s.kind === "upscale" && s.upSize === "custom" && !num(s.upW) && !num(s.upH)) return "Type a width or a height.";
+    return "";
+  }
+  function planFor(f) {
+    if (!usable(f)) return { label: "Pictures only", active: false };
+    const label = { resize: "Resize", upscale: s.upSize === "custom" ? "Upscale" : `Upscale ${s.upSize}×`, background: "Remove background", restore: "Restore", metadata: "Remove metadata" }[s.kind];
+    return { label, active: true };
+  }
+  function jobs() {
+    const files = pictures();
+    for (const f of state.files) if (!files.includes(f)) { f.status = "skipped"; f.note = "Pictures only"; }
+    if (!files.length) return [];
+    return [{ id: "job" + Date.now() + "tool", merge: false, tool: true, fileIds: files.map((f) => f.id), paths: files.map((f) => f.path), options: options() }];
+  }
+
+  // ----------------------------------------------------------------- panel
+  function seg(items, current, pick, cls) {
+    const box = el("div", { class: "seg" + (cls ? " " + cls : ""), role: "group" });
+    for (const it of items) box.append(el("button", { type: "button", "aria-pressed": String(it.id === current), onclick: () => pick(it.id) }, it.label));
+    return box;
+  }
+  function field(label, value, set, unit) {
+    const input = el("input", { type: "number", min: "1", inputmode: "numeric", value: value ?? "", "aria-label": label, placeholder: "auto" });
+    input.oninput = () => { set(input.value); refreshFoot(); };
+    return el("label", { class: "px-field" }, el("span", {}, label), el("div", { class: "size-input" }, input, el("span", {}, unit || "px")));
+  }
+  const change = (fn) => (v) => { resetResults(); fn(v); save(); render(); };
+  function save() {
+    const keep = (({ exts, available, ...rest }) => rest)(s);
+    localStorage.setItem("rcc.tools", JSON.stringify(keep));
+  }
+  function load() {
+    try { Object.assign(s, JSON.parse(localStorage.getItem("rcc.tools") || "{}")); } catch {}
+    if (!KINDS.some((k) => k.id === s.kind)) s.kind = "upscale";
+  }
+
+  function renderPanel() {
+    const pane = $("pane-tools");
+    const focused = document.activeElement?.closest?.("#pane-tools") && document.activeElement.tagName === "INPUT";
+    if (focused) return; // do not rebuild under someone's typing
+    pane.replaceChildren();
+    const list = el("div", { class: "tool-list", role: "group", "aria-label": "Tool" });
+    for (const k of KINDS) list.append(el("button", { class: "chip", type: "button", "aria-pressed": String(k.id === s.kind), onclick: () => change((v) => (s.kind = v))(k.id) }, k.label));
+    pane.append(el("div", { class: "group" }, el("h3", {}, "Tool"), list, el("p", { class: "hint" }, KINDS.find((k) => k.id === s.kind).hint)));
+
+    if (s.kind === "resize") {
+      const g = el("div", { class: "group" }, el("h3", {}, "Size"),
+        seg([{ id: "percent", label: "Percentage" }, { id: "size", label: "Fit within" }], s.resizeMode, change((v) => (s.resizeMode = v))));
+      if (s.resizeMode === "percent") g.append(el("div", { class: "px-row" }, field("Scale", s.percent, (v) => { s.percent = v; save(); }, "%")),
+        el("p", { class: "hint" }, "50% halves the width and the height."));
+      else g.append(el("div", { class: "px-row" }, field("Width", s.width, (v) => { s.width = v; save(); }), field("Height", s.height, (v) => { s.height = v; save(); })),
+        el("p", { class: "hint" }, "The picture keeps its shape and fits inside this box."));
+      pane.append(g);
+    }
+    if (s.kind === "upscale") {
+      const m = UPSCALE_MODELS.find((x) => x.id === s.upModel) || UPSCALE_MODELS[0];
+      pane.append(el("div", { class: "group" }, el("h3", {}, "Quality"),
+        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "four"), el("p", { class: "hint" }, m.hint)));
+      const g = el("div", { class: "group" }, el("h3", {}, "Size"),
+        seg([{ id: "2", label: "2×" }, { id: "4", label: "4×" }, { id: "custom", label: "Custom" }], s.upSize, change((v) => (s.upSize = v))));
+      if (s.upSize === "custom") g.append(el("div", { class: "px-row" }, field("Width", s.upW, (v) => { s.upW = v; save(); }), field("Height", s.upH, (v) => { s.upH = v; save(); })),
+        el("p", { class: "hint" }, "The picture keeps its shape and fits inside this box."));
+      pane.append(g);
+    }
+    if (s.kind === "background") {
+      const g = el("div", { class: "group" }, el("h3", {}, "New background"),
+        seg([{ id: "transparent", label: "None" }, { id: "white", label: "White" }, { id: "black", label: "Black" }, { id: "custom", label: "Colour" }], s.bg, change((v) => (s.bg = v)), "four"));
+      if (s.bg === "custom") {
+        const c = el("input", { type: "color", value: s.bgColour, "aria-label": "Background colour", class: "colour" });
+        c.oninput = () => { s.bgColour = c.value; save(); };
+        g.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Colour")), c));
+      }
+      g.append(el("p", { class: "hint" }, s.bg === "transparent" ? "Saved as a PNG with a see-through background." : "The subject is placed on this colour."));
+      const sw = el("input", { type: "checkbox" }); sw.checked = s.small;
+      sw.onchange = () => change((v) => (s.small = v))(sw.checked);
+      g.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Small model"), el("span", {}, "Faster, less memory, rougher edges")), el("label", { class: "switch" }, sw, el("i"))));
+      pane.append(g);
+    }
+    if (s.kind === "restore") {
+      const items = RESTORE.filter((r) => s.available.has(r.id));
+      if (!items.some((r) => r.id === s.restore)) s.restore = "restore";
+      const grid = el("div", { class: "tool-list two", role: "group", "aria-label": "Restoration" });
+      for (const r of items) grid.append(el("button", { class: "chip", type: "button", "aria-pressed": String(r.id === s.restore), onclick: () => change((v) => (s.restore = v))(r.id) }, r.label));
+      pane.append(el("div", { class: "group" }, el("h3", {}, "What to fix"), grid, el("p", { class: "hint" }, items.find((r) => r.id === s.restore).hint)));
+      if (s.restore === "denoise" || s.restore === "faces") {
+        pane.append(el("div", { class: "group" }, el("h3", {}, "Strength"),
+          seg([{ id: "light", label: "Light" }, { id: "standard", label: "Standard" }, { id: "strong", label: "Strong" }], s.strength, change((v) => (s.strength = v))),
+          el("p", { class: "hint" }, s.strength === "light" ? "Keeps more of the original." : s.strength === "strong" ? "Changes the most." : "A balance of the two.")));
+      }
+    }
+    const opts = el("div", { class: "group" }, el("h3", {}, "Options"));
+    if (s.kind !== "metadata") {
+      const sel = el("select", { class: "select", "aria-label": "Save as" });
+      const formats = [["", "Same as original"], ["png", "PNG"], ["webp", "WebP"]];
+      if (!(s.kind === "background" && s.bg === "transparent")) formats.splice(1, 0, ["jpg", "JPG"]);
+      for (const [v, l] of formats) sel.append(el("option", { value: v, selected: v === s.format }, l));
+      sel.onchange = () => change((v) => (s.format = v))(sel.value);
+      opts.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Save as"), el("span", {}, "The original is never changed")), sel));
+    }
+    opts.append(el("div", { class: "opt" }, el("div", { class: "lbl" }, el("b", {}, "Save to"), el("span", { title: state.dest || "" }, state.dest || "Next to the originals")),
+      el("button", { class: "btn small", type: "button", onclick: async () => { state.dest = state.dest ? null : await B.pickFolder("Choose where to save the results"); resetResults(); render(); } }, state.dest ? "Reset" : "Change")));
+    pane.append(opts);
+  }
+
+  function refreshFoot() {
+    const go = $("btn-go"), why = $("why");
+    const n = pictures().length, bad = problem();
+    go.className = "btn primary big";
+    go.disabled = n === 0 || !!bad;
+    const verb = { resize: "Resize", upscale: "Upscale", background: "Remove background from", restore: "Restore", metadata: "Clean" }[s.kind];
+    go.textContent = n === 0 ? verb.replace(" from", "") : `${verb} ${n} ${n === 1 ? "picture" : "pictures"}`;
+    why.hidden = !(bad || n === 0);
+    why.textContent = bad || "Image tools work on pictures.";
+    $("btn-preview").hidden = n === 0 || s.kind === "resize" || s.kind === "metadata";
+    $("btn-preview").disabled = !!bad;
+  }
+
+  // ------------------------------------------------- models and downloads
+  const mb = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB" : (n / 1073741824).toFixed(2) + " GB");
+  let downloadWaiter = null;
+  window.backend.onModelsEvent?.((e) => {
+    if (e.type === "progress") {
+      const frac = e.total ? e.done / e.total : 0;
+      $("dl-bar").firstElementChild.style.width = Math.round(frac * 100) + "%";
+      $("dl-status").textContent = `${e.name} · ${mb(e.done)} of ${mb(e.total)}`;
+      for (const row of document.querySelectorAll(`[data-model="${e.id}"] .m-state`)) row.textContent = Math.round((100 * e.have) / e.bytes) + "%";
+      return;
+    }
+    const w = downloadWaiter; downloadWaiter = null;
+    if (w) w(e);
+    if ($("settings").open) renderModels();
+  });
+  function install(ids) {
+    return new Promise((resolve) => { downloadWaiter = resolve; B.installModels(ids); });
+  }
+  /** Make sure the models for a job are here, asking first. Resolves true to go ahead. */
+  async function ensure(paths, opts) {
+    const need = await B.toolNeeds(paths, opts);
+    if (need.problem) { showProblem(need.problem); return false; }
+    if (!need.missing.length) return true;
+    const d = $("download");
+    $("dl-list").replaceChildren(...need.missing.map((m) => el("li", {}, el("b", {}, m.name), el("span", {}, mb(m.bytes)))));
+    $("dl-total").textContent = need.missing.length > 1 ? `${mb(need.bytes)} in total. ` : "";
+    $("dl-progress").hidden = true; $("dl-error").hidden = true;
+    $("dl-go").hidden = false; $("dl-go").disabled = false; $("dl-go").textContent = `Download ${mb(need.bytes)}`;
+    return new Promise((resolve) => {
+      let busy = false;
+      const finish = (ok) => { d.close(); resolve(ok); };
+      const run = async () => {
+        busy = true;
+        $("dl-go").disabled = true; $("dl-progress").hidden = false; $("dl-error").hidden = true;
+        $("dl-bar").firstElementChild.style.width = "0%"; $("dl-status").textContent = "Starting…";
+        const r = await install(need.missing.map((m) => m.id));
+        busy = false;
+        if (r.type === "done") return finish(true);
+        if (r.type === "cancelled") return finish(false);
+        $("dl-progress").hidden = true; $("dl-error").hidden = false; $("dl-error").textContent = r.error || "The download failed.";
+        $("dl-go").disabled = false; $("dl-go").textContent = "Try again";
+      };
+      $("dl-go").onclick = run;
+      $("dl-cancel").onclick = () => { if (busy) B.cancelModels(); else finish(false); };
+      d.oncancel = (e) => { e.preventDefault(); $("dl-cancel").onclick(); };
+      d.showModal();
+      if (settings.askDownload === false) run();
+    });
+  }
+  function showProblem(text) {
+    const why = $("why");
+    why.hidden = false; why.textContent = text; why.classList.add("err");
+    setTimeout(() => why.classList.remove("err"), 8000);
+  }
+
+  // The list in Settings.
+  async function renderModels() {
+    const box = $("models");
+    if (!box) return;
+    const { models, engine } = await B.modelsStatus();
+    const used = models.filter((m) => m.installed && !m.bundled).reduce((a, m) => a + m.bytes, 0);
+    box.replaceChildren();
+    for (const m of models) {
+      const state = el("span", { class: "m-state" }, m.bundled ? "Included" : "");
+      const btn = m.bundled ? null : m.installed
+        ? el("button", { class: "btn small ghost danger", type: "button", onclick: async () => { await B.removeModel(m.id); renderModels(); } }, "Remove")
+        : el("button", { class: "btn small", type: "button", onclick: async (e) => { e.target.disabled = true; state.textContent = "0%"; await install([m.id]); renderModels(); } }, "Download");
+      box.append(el("li", { "data-model": m.id }, el("div", { class: "m-info" }, el("b", {}, m.name), el("span", {}, `${m.use} · ${mb(m.bytes)} · ${m.license}`)), state, btn));
+    }
+    $("models-used").textContent = used ? `${mb(used)} used` : "Nothing downloaded yet";
+    $("models-dir").textContent = engine.modelsDir; $("models-dir").title = engine.modelsDir;
+    const gb = (engine.memoryMb / 1024).toFixed(0);
+    $("ai-engine").textContent = engine.problem ? engine.problem
+      : engine.gpu ? `Graphics card (${engine.gpu}) with the processor as fallback. ${gb} GB memory.` : `Runs on the processor. ${gb} GB memory.`;
+    $("ai-engine").classList.toggle("err", !!engine.problem);
+  }
+
+  // --------------------------------------------------------------- preview
+  async function preview() {
+    const f = pictures()[0];
+    if (!f) return;
+    const opts = options();
+    if (!(await ensure([f.path], opts))) return;
+    const d = $("preview");
+    $("pv-title").textContent = f.name;
+    $("pv-stage").hidden = true; $("pv-busy").hidden = false; $("pv-note").textContent = "";
+    $("pv-busy").textContent = "Making a preview…";
+    d.showModal();
+    const r = await B.toolPreview(f.path, opts);
+    if (!d.open) return;
+    if (r.error || !r.after) { $("pv-busy").textContent = r.error || r.note || "There was nothing to change in this picture."; return; }
+    $("pv-before").src = r.before; $("pv-after").src = r.after;
+    $("pv-busy").hidden = true; $("pv-stage").hidden = false;
+    $("pv-stage").classList.toggle("checker", s.kind === "background" && s.bg === "transparent");
+    $("pv-note").textContent = [r.piece ? "Showing a piece from the middle at full detail." : "", r.note || ""].filter(Boolean).join(" ");
+    setSplit(50);
+  }
+  function setSplit(pct) {
+    const p = Math.max(0, Math.min(100, pct));
+    $("pv-stage").style.setProperty("--split", p + "%");
+  }
+  function wirePreview() {
+    const stage = $("pv-stage");
+    const move = (e) => { const r = stage.getBoundingClientRect(); setSplit(((e.clientX - r.left) / r.width) * 100); };
+    stage.addEventListener("pointerdown", (e) => { stage.setPointerCapture(e.pointerId); move(e); stage.onpointermove = move; });
+    stage.addEventListener("pointerup", () => { stage.onpointermove = null; });
+    stage.addEventListener("keydown", (e) => {
+      const now = parseFloat(stage.style.getPropertyValue("--split")) || 50;
+      if (e.key === "ArrowLeft") setSplit(now - 5);
+      if (e.key === "ArrowRight") setSplit(now + 5);
+    });
+    $("pv-close").onclick = () => $("preview").close();
+    $("btn-preview").onclick = preview;
+  }
+
+  async function init() {
+    load();
+    try {
+      const cat = await B.toolCatalog();
+      s.exts = new Set(cat.exts);
+      const ids = new Set(cat.actions.map((a) => a.id));
+      s.available = new Set(["restore", "faces", "denoise", "scratches"].filter((r) => ids.has(r === "restore" ? "restore" : "restore-" + r)));
+    } catch {}
+    wirePreview();
+  }
+  /** Opened from the right-click menu on a tool that asks for a size. */
+  function open(id) {
+    if (id === "resize") { s.kind = "resize"; s.resizeMode = "size"; }
+    else if (id === "upscale") { s.kind = "upscale"; s.upSize = "custom"; }
+    else return;
+    state.mode = "tools";
+    setTimeout(() => document.querySelector("#pane-tools .px-field input")?.focus(), 200);
+  }
+
+  return { s, usable, pictures, options, planFor, jobs, renderPanel, refreshFoot, ensure, renderModels, init, open, problem };
+})();

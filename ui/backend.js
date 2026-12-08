@@ -33,18 +33,49 @@
       setMenu: (on) => invoke("set_menu", { on }),
       finishOnboarding: (answers) => invoke("finish_onboarding", answers),
       setDesktopShortcut: (on) => invoke("set_desktop_shortcut", { on }),
+      // image tools
+      toolCatalog: () => invoke("tool_catalog"),
+      toolNeeds: (paths, options) => invoke("tool_needs", { paths, options }),
+      toolPreview: (path, options) => invoke("tool_preview", { path, options }),
+      modelsStatus: () => invoke("models_status"),
+      installModels: (ids) => invoke("models_install", { ids }),
+      cancelModels: () => invoke("models_cancel"),
+      removeModel: (id) => invoke("models_remove", { id }),
+      importModels: (folder) => invoke("models_import", { folder }),
+      onModelsEvent: (cb) => listen("models-event", (e) => cb(e.payload)),
       win: { minimize: () => win.minimize(), toggleMaximize: () => win.toggleMaximize(), close: () => win.close(), show: () => win.show().then(() => win.setFocus()) },
       // toast window
       quickState: () => invoke("quick_state"),
       onQuickEvent: (cb) => listen("quick-event", (e) => cb(e.payload)),
       quickClose: () => invoke("quick_close"),
+      quickDownload: (ok) => invoke("quick_download", { ok }),
+      onQuickDownload: (cb) => listen("quick-download", (e) => cb(e.payload)),
       openApp: () => invoke("open_app"),
     };
     return;
   }
 
   // ------------------------------------------------------------------ mock
-  const listeners = { job: [], files: [], quick: [] };
+  const listeners = { job: [], files: [], quick: [], models: [], quickDownload: [] };
+  const m = (id, name, use, mb, license, installed, bundled) => ({ id, name, use, bytes: Math.round(mb * 1048576), license, installed: !!installed, bundled: !!bundled });
+  const MODELS = [
+    m("realesr-general-x4v3", "Real-ESRGAN General v3", "Upscale 2× and 4× (Standard)", 4.6, "BSD-3-Clause", true),
+    m("realesrgan-x4plus", "Real-ESRGAN x4plus", "Upscale 4× (High Quality)", 63.9, "BSD-3-Clause"),
+    m("realesrgan-anime", "Real-ESRGAN Anime 6B", "Upscale artwork", 17.1, "BSD-3-Clause"),
+    m("isnet-general", "IS-Net General", "Remove Background", 170.4, "Apache-2.0"),
+    m("u2netp", "U²-Net small", "Remove Background (small model)", 4.4, "Apache-2.0"),
+    m("yunet", "YuNet face detector", "Finds faces", 0.22, "MIT", true, true),
+    m("gfpgan", "GFPGAN v1.4", "Enhance Faces", 324.6, "Apache-2.0"),
+    m("scunet", "SCUNet", "Remove Noise", 71, "Apache-2.0"),
+    m("scratch-detector", "Scratch detector", "Repair Scratches", 143.6, "MIT"),
+  ];
+  const NEEDS = { upscale: { fast: ["realesr-general-x4v3"], quality: ["realesrgan-x4plus"], artwork: ["realesrgan-anime"], lanczos: [] } };
+  const needed = (t) => {
+    if (!t) return [];
+    if (t.tool === "upscale") return NEEDS.upscale[t.upscale || "fast"];
+    return { "remove-background": [t.smallModel ? "u2netp" : "isnet-general"], faces: ["yunet", "gfpgan"], denoise: ["scunet"], scratches: ["scratch-detector"], restore: ["scunet", "yunet", "gfpgan"] }[t.tool] || [];
+  };
+  const swatch = (a, b) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="640" height="420" fill="url(#g)"/><circle cx="320" cy="200" r="110" fill="#fff" fill-opacity=".85"/></svg>`);
   const KINDS = {
     jpg: "image", jpeg: "image", jfif: "image", png: "image", webp: "image", heic: "image", gif: "image",
     mp4: "video", mov: "video", mp3: "audio", wav: "audio", pdf: "pdf", docx: "document", xlsx: "spreadsheet", pptx: "presentation",
@@ -90,7 +121,7 @@
           if (f < 1) { emit({ type: "itemProgress", index: i, fraction: f }); return setTimeout(step, 110); }
           const size = 2e6 + i * 1e5;
           if (demo.includes("fail") && i === 2) { failed++; emit({ type: "itemFailed", index: i, error: "This image could not be read (unknown format)" }); return res(); }
-          const out = options.compress === "off" ? size * 0.9 : size * 0.34;
+          const out = options.tool ? size * 3.1 : options.compress === "off" ? size * 0.9 : size * 0.34;
           done++; inB += size; outB += out;
           emit({ type: "itemDone", index: i, output: paths[i].replace(/\.\w+$/, "." + (options.to || "jpg")), inBytes: size, outBytes: out, ms: 300, note: null });
           res();
@@ -104,16 +135,46 @@
     onJobEvent: (cb) => listeners.job.push(cb),
     onFiles: (cb) => listeners.files.push(cb),
     onDrag: () => {},
-    initialFiles: async () => ({ paths: (sample[demo.split(",")[0]] || []).map((x) => x[0]), targetSize: demo.includes("size") }),
+    initialFiles: async () => ({ paths: (sample[demo.split(",")[0]] || []).map((x) => x[0]), targetSize: demo.includes("size"), tool: params.get("tool") }),
     pickFiles: async () => sample.photos.map((x) => x[0]),
     pickFolder: async () => "C:\\Users\\you\\Desktop\\Converted",
     reveal: async () => {},
     thumb: async () => null,
-    settings: async () => ({ quickCompress: "off", gpu: true, gpuAvailable: true, menu: true, version: "1.0.0", naming: "paren", onboarded: !demo.includes("welcome"), desktopShortcut: true }),
+    settings: async () => ({ quickCompress: "off", gpu: true, gpuAvailable: true, menu: true, version: "1.0.0", naming: "paren", onboarded: !demo.includes("welcome"), desktopShortcut: true, aiBackend: "auto", aiMemoryMb: null, askDownload: true }),
     setSettings: async () => {},
     setMenu: async (on) => on,
     finishOnboarding: async () => true,
     setDesktopShortcut: async (on) => on,
+    toolCatalog: async () => ({
+      exts: ["jpg", "jpeg", "jfif", "png", "webp", "heic", "gif", "bmp", "tiff", "avif"],
+      actions: ["resize-50", "resize-1920", "resize", "upscale-2x", "upscale-4x", "upscale-4x-hq", "upscale-art", "upscale", "remove-bg", "restore", "restore-faces", "restore-denoise", "restore-scratches", "strip-metadata"].map((id) => ({ id })),
+    }),
+    toolNeeds: async (paths, options) => {
+      const missing = needed(options.tool).map((id) => MODELS.find((x) => x.id === id)).filter((x) => x && !x.installed);
+      return { problem: demo.includes("noengine") ? "The AI engine (ONNX Runtime) is missing from the RightClick Convert folder" : null, missing, bytes: missing.reduce((a, x) => a + x.bytes, 0) };
+    },
+    toolPreview: async () => new Promise((res) => setTimeout(() => res({ before: swatch("#8a8f98", "#5d6470"), after: swatch("#f7a65c", "#d9481a"), note: null, piece: false }), 500)),
+    modelsStatus: async () => ({ models: MODELS, engine: { problem: null, gpu: "DirectML", memoryMb: 16087, defaultBudgetMb: 5362, modelsDir: "C:\\Users\\you\\AppData\\Local\\RightClick Convert\\models" } }),
+    installModels: async (ids) => {
+      const list = ids.map((id) => MODELS.find((x) => x.id === id)).filter(Boolean);
+      const total = list.reduce((a, x) => a + x.bytes, 0);
+      let done = 0;
+      for (const x of list) {
+        for (let k = 1; k <= 8; k++) {
+          await new Promise((r) => setTimeout(r, 90));
+          listeners.models.forEach((cb) => cb({ type: "progress", id: x.id, name: x.name, have: (x.bytes * k) / 8, bytes: x.bytes, done: done + (x.bytes * k) / 8, total }));
+        }
+        done += x.bytes; x.installed = true;
+      }
+      listeners.models.forEach((cb) => cb({ type: "done" }));
+    },
+    cancelModels: async () => {},
+    removeModel: async (id) => { const x = MODELS.find((y) => y.id === id); if (x) x.installed = false; return null; },
+    importModels: async () => ({ added: [] }),
+    onModelsEvent: (cb) => listeners.models.push(cb),
+    quickDownload: async () => {},
+    onQuickDownload: (cb) => listeners.quickDownload.push(cb),
+    _emitQuickDownload: (e) => listeners.quickDownload.forEach((cb) => cb(e)),
     win: { minimize() {}, toggleMaximize() {}, close() {}, show() {} },
     quickState: async () => window.__mockQuick || null,
     onQuickEvent: (cb) => listeners.quick.push(cb),

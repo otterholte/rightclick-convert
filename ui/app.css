@@ -322,3 +322,46 @@ dialog.welcome { width: min(540px, calc(100vw - 40px)); }
 .mac .win-btn, .mac .win-only { display: none; }
 .store .store-hide { display: none; }
 .mac .titlebar { padding-left: 84px; }
+
+/* ------------------------------------------------------------- image tools */
+.seg.mode { margin-bottom: 18px; }
+.seg.four button { font-size: 12.5px; padding: 0 2px; }
+.tool-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.tool-list .chip { font-size: 13px; }
+.tool-list:not(.two) .chip:last-child:nth-child(odd) { grid-column: span 2; }
+.px-row { display: flex; gap: 10px; margin-top: 12px; }
+.px-field { flex: 1; display: grid; gap: 5px; font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+.px-field .size-input { height: 38px; }
+.px-field .size-input input { width: 100%; text-align: left; font-size: 15px; }
+.colour { width: 44px; height: 30px; padding: 0; border: 1px solid var(--border-strong); border-radius: 8px; background: none; }
+.why.err, .hint.err, #ai-engine.err { color: var(--bad); }
+.dlg-section { margin: 18px 0 2px; padding-top: 14px; border-top: 1px solid var(--border); font: 600 13px var(--font); color: var(--text-2); }
+#settings { width: min(560px, calc(100vw - 48px)); }
+#settings .dlg-body { max-height: min(66vh, 620px); overflow-y: auto; }
+.models-head { display: flex; align-items: baseline; gap: 8px; padding: 14px 0 8px; border-top: 1px solid var(--border); }
+.models-head b { font-weight: 500; }
+.models-head span { color: var(--text-3); font-size: 12.5px; }
+.models-head .spacer { flex: 1; }
+.models { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.models li { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.models .m-info { flex: 1; min-width: 0; }
+.models .m-info b { display: block; font-weight: 500; }
+.models .m-info span { display: block; color: var(--text-3); font-size: 12.5px; }
+.models .m-state { color: var(--text-3); font-size: 12.5px; }
+.models-dir { margin: 8px 0 4px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.dl-lead { margin: 4px 0 12px; color: var(--text-2); }
+.dl-list { list-style: none; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 6px; }
+.dl-list li { display: flex; justify-content: space-between; gap: 12px; }
+.dl-list b { font-weight: 500; }
+.dl-list span { color: var(--text-2); }
+#dl-bar { border-radius: 3px; overflow: hidden; }
+.dl-actions { display: flex; gap: 8px; }
+dialog.preview { width: min(860px, calc(100vw - 48px)); }
+.pv-busy { margin: 40px 0; text-align: center; color: var(--text-2); }
+.pv-stage { --split: 50%; position: relative; border-radius: 12px; overflow: hidden; background: var(--surface-2); cursor: ew-resize; touch-action: none; line-height: 0; }
+.pv-stage.checker { background: repeating-conic-gradient(var(--surface-3) 0% 25%, var(--surface) 0% 50%) 50% / 20px 20px; }
+.pv-stage img { display: block; width: 100%; max-height: 62vh; object-fit: contain; pointer-events: none; }
+.pv-stage #pv-before { position: absolute; inset: 0; height: 100%; clip-path: inset(0 calc(100% - var(--split)) 0 0); background: var(--surface-2); }
+.pv-line { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+.pv-tag { position: absolute; top: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #fff; font: 600 12px/1.4 var(--font); }
+.pv-tag.before { left: 10px; } .pv-tag.after { right: 10px; }

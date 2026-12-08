@@ -2,7 +2,10 @@
 //! user's registry hive: no administrator rights, nothing system-wide.
 
 use anyhow::Result;
-use rcc_engine::catalog::{all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, targets_for_ext, Kind, COMPRESS_KINDS, KINDS, COMPRESS_PACKAGE, SHELL_PACKAGE};
+use rcc_engine::catalog::{
+    all_exts, compress_target, guid_string, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, tool_actions, tool_group_label, tools_ext,
+    Kind, COMPRESS_KINDS, COMPRESS_PACKAGE, KINDS, SHELL_PACKAGE, TOOLS_PACKAGE,
+};
 use std::path::{Path, PathBuf};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -87,16 +90,45 @@ fn compress_items() -> Vec<Item> {
     ]
 }
 
+/// The "Image Tools" menu. The classic menu can nest, so each group of
+/// tools gets its own submenu; single tools sit beside them.
+fn tools_items() -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    let mut last = None;
+    for (i, t) in tool_actions().into_iter().enumerate() {
+        let args = if t.opens_app { format!("--open --tool {}", t.id) } else { format!("--quick {}", t.id) };
+        let new_group = last != Some(t.group);
+        last = Some(t.group);
+        match tool_group_label(t.group) {
+            Some(group) => {
+                if new_group {
+                    items.push(Item { key: format!("{:02}{:?}", 10 + i, t.group).to_lowercase(), label: group.into(), args: String::new(), separator_before: false, children: Vec::new() });
+                }
+                let parent = items.last_mut().expect("just pushed");
+                let custom = t.opens_app && !parent.children.is_empty();
+                parent.children.push(item(&format!("{:02}{}", 10 + i, t.id), t.label, &args, custom));
+            }
+            None => items.push(item(&format!("{:02}{}", 10 + i, t.id), t.label, &args, false)),
+        }
+    }
+    items
+}
+
+fn tools_base(ext: &str) -> String {
+    format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell\\{VERB}Tools")
+}
+
 fn compress_base(ext: &str) -> String {
     format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell\\{VERB}Compress")
 }
 
-/// The two icon files the menus point at live next to the app.
+/// The icon files the menus point at live next to the app.
 fn write_icons() {
     let dir = install_dir();
-    let files: [(&str, &[u8]); 2] = [
+    let files: [(&str, &[u8]); 3] = [
         ("icon.ico", include_bytes!("../icons/icon.ico")),
         ("compress.ico", include_bytes!("../icons/compress.ico")),
+        ("tools.ico", include_bytes!("../icons/tools.ico")),
     ];
     for (name, bytes) in files {
         let path = dir.join(name);
@@ -142,11 +174,16 @@ fn install_registry() -> Result<()> {
     let exe = exe();
     write_icons();
     let squeeze_icon = install_dir().join("compress.ico").to_string_lossy().to_string();
+    let tools_icon = install_dir().join("tools.ico").to_string_lossy().to_string();
     for (ext, kind) in all_exts() {
         write_menu(&hkcu, &base(ext), "Convert", &format!("\"{exe}\",0"), items_for(ext, kind), &exe)?;
         let _ = hkcu.delete_subkey_all(compress_base(ext));
         if compress_target(ext).is_some() {
             write_menu(&hkcu, &compress_base(ext), "Compress", &squeeze_icon, compress_items(), &exe)?;
+        }
+        let _ = hkcu.delete_subkey_all(tools_base(ext));
+        if tools_ext(ext) {
+            write_menu(&hkcu, &tools_base(ext), "Image Tools", &tools_icon, tools_items(), &exe)?;
         }
     }
     // Folders: open RightClick Convert with everything inside.
@@ -195,6 +232,7 @@ fn remove_registry() -> Result<()> {
     for (ext, _) in all_exts() {
         let _ = hkcu.delete_subkey_all(base(ext));
         let _ = hkcu.delete_subkey_all(compress_base(ext));
+        let _ = hkcu.delete_subkey_all(tools_base(ext));
         // Tidy up containers we created, but only if nothing else lives there.
         for parent in [
             format!("Software\\Classes\\SystemFileAssociations\\.{ext}\\shell"),
@@ -255,10 +293,11 @@ fn is_registered(package: &str) -> bool {
 
 /// Windows 11 puts all of one package's commands under a submenu named after
 /// the package, which would push the formats a level too deep (it only shows
-/// one submenu level). So Convert and Compress are two packages.
+/// one submenu level). So Convert, Compress and Image Tools are three packages.
 enum Menu {
     Convert,
     Compress,
+    Tools,
 }
 
 impl Menu {
@@ -266,6 +305,7 @@ impl Menu {
         match self {
             Menu::Convert => SHELL_PACKAGE,
             Menu::Compress => COMPRESS_PACKAGE,
+            Menu::Tools => TOOLS_PACKAGE,
         }
     }
     /// Where the package's manifest and logos live (its install location);
@@ -274,6 +314,7 @@ impl Menu {
         match self {
             Menu::Convert => install_dir(),
             Menu::Compress => install_dir().join("compress-menu"),
+            Menu::Tools => install_dir().join("tools-menu"),
         }
     }
 }
@@ -317,6 +358,18 @@ fn manifest(menu: &Menu) -> String {
                 }
             }
             ("RightClick Compress", "RightClickCompress", "Compress files")
+        }
+        Menu::Tools => {
+            classes.push_str(&class(shell_tools_clsid()));
+            for (ext, _) in all_exts() {
+                if tools_ext(ext) {
+                    types.push_str(&format!(
+                        "            <desktop4:ItemType Type=\".{ext}\"><desktop4:Verb Id=\"RCTools\" Clsid=\"{}\"/></desktop4:ItemType>\n",
+                        guid_string(shell_tools_clsid())
+                    ));
+                }
+            }
+            ("RightClick Image Tools", "RightClickImageTools", "Upscale, restore and edit pictures")
         }
     };
     let package = menu.package();
@@ -395,7 +448,7 @@ fn log(package: &str, text: &str) {
 }
 
 fn register_package() -> bool {
-    register(&Menu::Convert) && register(&Menu::Compress)
+    register(&Menu::Convert) && register(&Menu::Compress) && register(&Menu::Tools)
 }
 
 fn register(menu: &Menu) -> bool {
@@ -409,6 +462,10 @@ fn register(menu: &Menu) -> bool {
         Menu::Compress => [
             ("menu-44.png", include_bytes!("../icons/compress-44.png")),
             ("menu-150.png", include_bytes!("../icons/compress-150.png")),
+        ],
+        Menu::Tools => [
+            ("menu-44.png", include_bytes!("../icons/tools-44.png")),
+            ("menu-150.png", include_bytes!("../icons/tools-150.png")),
         ],
     };
     for (name, bytes) in files {
@@ -435,7 +492,7 @@ fn register(menu: &Menu) -> bool {
 }
 
 fn unregister_package() {
-    for package in [SHELL_PACKAGE, COMPRESS_PACKAGE] {
+    for package in [SHELL_PACKAGE, COMPRESS_PACKAGE, TOOLS_PACKAGE] {
         if is_registered(package) {
             let (ok, output) = powershell(&format!(
                 "$ProgressPreference='SilentlyContinue'; Get-AppxPackage -Name '{package}' | Remove-AppxPackage"
@@ -451,6 +508,7 @@ fn remove_classic_verbs() {
     for (ext, _) in all_exts() {
         let _ = hkcu.delete_subkey_all(base(ext));
         let _ = hkcu.delete_subkey_all(compress_base(ext));
+        let _ = hkcu.delete_subkey_all(tools_base(ext));
     }
     let _ = hkcu.delete_subkey_all(format!("Software\\Classes\\Directory\\shell\\{VERB}"));
     notify_shell();
@@ -470,7 +528,7 @@ pub fn install() -> Result<()> {
     if store() {
         // A copy downloaded from the website may still have its own menu: drop
         // it so the menu never shows RightClick Convert twice.
-        if package_registered() || is_registered(COMPRESS_PACKAGE) {
+        if package_registered() || is_registered(COMPRESS_PACKAGE) || is_registered(TOOLS_PACKAGE) {
             unregister_package();
         }
         let _ = remove_registry();

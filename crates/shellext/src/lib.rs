@@ -7,7 +7,10 @@
 
 #![allow(non_snake_case)]
 
-use rcc_catalog::{compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, targets_for_ext, targets_for_kind, Kind, ShellClass};
+use rcc_catalog::{
+    compress_target, ext_of, kind_of, shell_class, shell_clsid, shell_compress_clsid, shell_tools_clsid, targets_for_ext, targets_for_kind, tool_actions,
+    tools_ext, Kind, ShellClass, ToolAction,
+};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicPtr, AtomicUsize, Ordering};
@@ -91,6 +94,8 @@ struct Shape {
     single_ext: Option<String>,
     count: usize,
     compressible: bool,
+    /// Every file is a picture the image tools can open.
+    all_pictures: bool,
 }
 
 fn shape_of(paths: &[String], total: usize) -> Shape {
@@ -98,6 +103,7 @@ fn shape_of(paths: &[String], total: usize) -> Shape {
     let mut mixed = false;
     let mut exts: Vec<String> = Vec::new();
     let mut compressible = false;
+    let mut all_pictures = !paths.is_empty();
     for p in paths {
         let path = Path::new(p);
         let ext = ext_of(path);
@@ -107,6 +113,7 @@ fn shape_of(paths: &[String], total: usize) -> Shape {
             _ => mixed = true,
         }
         compressible |= compress_target(&ext).is_some();
+        all_pictures &= tools_ext(&ext);
         if !exts.contains(&ext) {
             exts.push(ext);
         }
@@ -116,6 +123,7 @@ fn shape_of(paths: &[String], total: usize) -> Shape {
         single_ext: if exts.len() == 1 { exts.pop() } else { None },
         count: total,
         compressible,
+        all_pictures,
     }
 }
 
@@ -128,6 +136,9 @@ enum Action {
     Squeeze(&'static str, &'static str),
     /// Open RightClick Convert to fit the selection under a size.
     ToSize,
+    /// An image tool: starts straight away, or opens the window to ask for
+    /// a size.
+    Tool(ToolAction),
     Separator,
 }
 
@@ -140,6 +151,21 @@ fn compress_actions() -> Vec<Action> {
         Action::Separator,
         Action::ToSize,
     ]
+}
+
+/// The "Image Tools" flyout. One flat list (Windows 11 draws only one level
+/// below an entry), with a line between each group of tools.
+fn tool_list() -> Vec<Action> {
+    let mut list = Vec::new();
+    let mut last = None;
+    for t in tool_actions() {
+        if last.is_some_and(|g| g != t.group) {
+            list.push(Action::Separator);
+        }
+        last = Some(t.group);
+        list.push(Action::Tool(t));
+    }
+    list
 }
 
 /// The flyout of "Convert": the formats, then the extras. Windows 11's menu
@@ -228,6 +254,9 @@ impl Root_Impl {
     fn compressing(&self) -> bool {
         matches!(self.class, ShellClass::Compress(_))
     }
+    fn tools(&self) -> bool {
+        matches!(self.class, ShellClass::Tools)
+    }
     fn note(&self, items: Ref<IShellItemArray>) {
         if let Some((sample, total)) = remember(&self.seen, items) {
             *self.shape.lock().unwrap_or_else(|e| e.into_inner()) = Some(shape_of(&sample, total));
@@ -238,7 +267,9 @@ impl Root_Impl {
 impl IExplorerCommand_Impl for Root_Impl {
     fn GetTitle(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        dup(if self.compressing() {
+        dup(if self.tools() {
+            "Image Tools"
+        } else if self.compressing() {
             "Compress"
         } else if self.kind.is_none() {
             // Folders open the app. The Store copy's entries sit under a
@@ -250,7 +281,13 @@ impl IExplorerCommand_Impl for Root_Impl {
     }
     fn GetIcon(&self, items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
         self.note(items);
-        let file = if self.compressing() { "compress.ico" } else { "icon.ico" };
+        let file = if self.tools() {
+            "tools.ico"
+        } else if self.compressing() {
+            "compress.ico"
+        } else {
+            "icon.ico"
+        };
         dup(&install_dir().join(file).to_string_lossy())
     }
     fn GetToolTip(&self, _items: Ref<IShellItemArray>) -> windows::core::Result<PWSTR> {
@@ -260,10 +297,19 @@ impl IExplorerCommand_Impl for Root_Impl {
         Ok(GUID::from_u128(match self.class {
             ShellClass::Convert(kind) => shell_clsid(kind),
             ShellClass::Compress(kind) => shell_compress_clsid(kind),
+            ShellClass::Tools => shell_tools_clsid(),
         }))
     }
     fn GetState(&self, items: Ref<IShellItemArray>, _slow: BOOL) -> windows::core::Result<u32> {
         self.note(items);
+        // Image tools only make sense when everything selected is a picture.
+        if self.tools() {
+            if let Some(shape) = self.shape.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                if !shape.all_pictures {
+                    return Ok(ECS_HIDDEN);
+                }
+            }
+        }
         // Nothing in the selection can be made smaller: no Compress entry.
         if self.compressing() {
             if let Some(shape) = self.shape.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -290,7 +336,13 @@ impl IExplorerCommand_Impl for Root_Impl {
             return Err(E_NOTIMPL.into());
         }
         let shape = self.shape.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let list = if self.compressing() { compress_actions() } else { actions(self.kind, shape.as_ref()) };
+        let list = if self.tools() {
+            tool_list()
+        } else if self.compressing() {
+            compress_actions()
+        } else {
+            actions(self.kind, shape.as_ref())
+        };
         let commands: Vec<IExplorerCommand> = list
             .into_iter()
             .map(|action| Sub { action, seen: self.seen.clone(), _alive: Alive::new() }.into())
@@ -316,6 +368,7 @@ impl IExplorerCommand_Impl for Sub_Impl {
             Action::Options => "More options\u{2026}",
             Action::Squeeze(_, label) => label,
             Action::ToSize => "To a specific size\u{2026}",
+            Action::Tool(t) => t.flat,
             Action::Separator => "",
         })
     }
@@ -342,6 +395,8 @@ impl IExplorerCommand_Impl for Sub_Impl {
             Action::Options => launch(&["--open"], &paths),
             Action::Squeeze(command, _) => launch(&["--quick", command], &paths),
             Action::ToSize => launch(&["--open", "--target-size"], &paths),
+            Action::Tool(t) if t.opens_app => launch(&["--open", "--tool", t.id], &paths),
+            Action::Tool(t) => launch(&["--quick", t.id], &paths),
             Action::Separator => Ok(()),
         }
     }
@@ -424,6 +479,7 @@ impl IClassFactory_Impl for Factory_Impl {
             kind: match self.class {
                 ShellClass::Convert(kind) => kind,
                 ShellClass::Compress(kind) => Some(kind),
+                ShellClass::Tools => Some(Kind::Image),
             },
             seen: Arc::new(Mutex::new(None)),
             shape: Mutex::new(None),
