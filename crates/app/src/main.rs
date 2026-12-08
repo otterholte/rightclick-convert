@@ -680,6 +680,44 @@ struct QuickState {
     consent: (Mutex<Option<bool>>, std::sync::Condvar),
     /// A warning that this job will take a while ("This may take about 6 minutes").
     hint: Mutex<Option<String>>,
+    /// A laptop running on its battery during a job that uses the graphics
+    /// card hard (Upscale with SeedVR2): the toast asks to plug in.
+    battery: AtomicBool,
+}
+
+/// Whether this computer is a laptop running on its battery. Graphics cards
+/// slow down a lot on battery, so the heavy tools ask to plug in.
+/// RCC_ON_BATTERY=1 or 0 pretends, for trying it out.
+fn on_battery() -> bool {
+    if let Some(v) = std::env::var_os("RCC_ON_BATTERY") {
+        return v == "1";
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut st: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+        if unsafe { GetSystemPowerStatus(&mut st) } == 0 {
+            return false;
+        }
+        // ACLineStatus 0 is "unplugged"; BatteryFlag 128 is "no battery".
+        return st.ACLineStatus == 0 && st.BatteryFlag != 128;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return std::process::Command::new("pmset")
+            .args(["-g", "batt"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("'Battery Power'"))
+            .unwrap_or(false);
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// For the main window: is this laptop on battery right now?
+#[tauri::command]
+fn power_state() -> serde_json::Value {
+    serde_json::json!({ "battery": on_battery() })
 }
 
 /// What to tell someone about to wait `seconds`: nothing for a short job.
@@ -789,6 +827,7 @@ fn quick_state(state: tauri::State<Arc<QuickState>>) -> serde_json::Value {
         "summary": *state.summary.lock().unwrap(),
         "download": *state.download.lock().unwrap(),
         "hint": *state.hint.lock().unwrap(),
+        "battery": state.battery.load(Ordering::Relaxed),
     })
 }
 
@@ -883,6 +922,7 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         download: Mutex::new(None),
         consent: (Mutex::new(None), std::sync::Condvar::new()),
         hint: Mutex::new(None),
+        battery: AtomicBool::new(false),
     });
 
     // Start converting immediately; the toast catches up when it has drawn.
@@ -898,12 +938,28 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         };
         // Upscale (SeedVR2) on a big picture can take minutes: say so first.
         if stopped.is_none() {
-            let hint = opts.tool.as_ref().and_then(|t| rcc_engine::tools::upscale::seedvr_seconds(t, &files)).and_then(wait_hint);
-            if let Some(h) = hint {
+            let seconds = opts.tool.as_ref().and_then(|t| rcc_engine::tools::upscale::seedvr_seconds(t, &files));
+            if let Some(h) = seconds.and_then(wait_hint) {
                 *st.hint.lock().unwrap() = Some(h.clone());
                 if let Some(app) = st.app.lock().unwrap().as_ref() {
                     let _ = app.emit("quick-hint", h);
                 }
+            }
+            // It runs on the graphics card: on battery, ask to plug in, and
+            // stop asking as soon as the charger goes in.
+            if seconds.is_some() {
+                let watch = st.clone();
+                std::thread::spawn(move || {
+                    while watch.summary.lock().unwrap().is_none() {
+                        let now = on_battery();
+                        if watch.battery.swap(now, Ordering::Relaxed) != now {
+                            if let Some(app) = watch.app.lock().unwrap().as_ref() {
+                                let _ = app.emit("quick-power", now);
+                            }
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                    }
+                });
             }
         }
         if let Some(summary) = stopped {
@@ -1034,7 +1090,8 @@ fn run_app(files: Vec<PathBuf>, target_size: bool, tool: Option<String>) {
         .invoke_handler(tauri::generate_handler![
             inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu,
             finish_onboarding, set_desktop_shortcut, tool_catalog, tool_needs, tool_preview, models_status, models_install,
-            models_cancel, models_remove, models_import, addon_status, addon_where, addon_add, addon_move, addon_remove
+            models_cancel, models_remove, models_import, addon_status, addon_where, addon_add, addon_move, addon_remove,
+            power_state
         ])
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

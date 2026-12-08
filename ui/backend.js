@@ -56,6 +56,8 @@
       quickDownload: (ok) => invoke("quick_download", { ok }),
       onQuickDownload: (cb) => listen("quick-download", (e) => cb(e.payload)),
       onQuickHint: (cb) => listen("quick-hint", (e) => cb(e.payload)),
+      onQuickPower: (cb) => listen("quick-power", (e) => cb(e.payload)),
+      powerState: () => invoke("power_state"),
       openApp: () => invoke("open_app"),
     };
     return;
@@ -196,6 +198,8 @@
     onQuickDownload: (cb) => listeners.quickDownload.push(cb),
     _emitQuickDownload: (e) => listeners.quickDownload.forEach((cb) => cb(e)),
     onQuickHint: (cb) => (window.__quickHint = cb),
+    onQuickPower: (cb) => (window.__quickPower = cb),
+    powerState: async () => ({ battery: demo.includes("battery") }),
     win: { minimize() {}, toggleMaximize() {}, close() {}, show() {} },
     quickState: async () => window.__mockQuick || null,
     onQuickEvent: (cb) => listeners.quick.push(cb),

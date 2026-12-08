@@ -2,6 +2,7 @@
 // photo restoration and metadata removal. Loaded before app.js, which calls
 // into `Tools`; everything here that needs app.js looks it up when called.
 const Tools = (() => {
+  const PLUG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/></svg>';
   const KINDS = [
     { id: "resize", label: "Resize", hint: "Change the size. No AI, instant." },
     { id: "upscale", label: "AI Upscale", hint: "Enlarge with added detail, for small or soft pictures." },
@@ -128,7 +129,8 @@ const Tools = (() => {
     if (s.kind === "upscale") {
       const m = UPSCALE_MODELS.find((x) => x.id === s.upModel) || UPSCALE_MODELS[0];
       pane.append(el("div", { class: "group" }, el("h3", {}, "Quality"),
-        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "four"), el("p", { class: "hint" }, m.hint)));
+        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "four"), el("p", { class: "hint" }, m.hint),
+        battery && s.upModel === "quality" ? plugNote() : ""));
       const g = el("div", { class: "group" }, el("h3", {}, "Size"),
         seg([{ id: "2", label: "2×" }, { id: "4", label: "4×" }, { id: "custom", label: "Custom" }], s.upSize, change((v) => (s.upSize = v))));
       if (s.upSize === "custom") g.append(el("div", { class: "px-row" }, field("Width", s.upW, (v) => { s.upW = v; save(); }), field("Height", s.upH, (v) => { s.upH = v; save(); })),
@@ -341,6 +343,24 @@ const Tools = (() => {
       if (!d.open) d.showModal();
     });
   }
+
+  // A laptop on battery: the graphics card slows right down, so Best asks to
+  // plug in. Checked every few seconds; the note goes when the charger goes in.
+  let battery = false;
+  function plugNote() {
+    const n = el("div", { class: "plug-note", role: "note" });
+    n.innerHTML = `${PLUG}<span><b>Plug in your laptop.</b> On battery the graphics card slows down, so Best takes much longer.</span>`;
+    return n;
+  }
+  async function checkPower() {
+    let now = false;
+    try { now = !!(await window.backend.powerState?.())?.battery; } catch {}
+    if (now === battery) return;
+    battery = now;
+    if (s.kind === "upscale" && $("pane-tools")?.childElementCount) renderPanel();
+  }
+  setTimeout(checkPower, 0);
+  setInterval(checkPower, 5000);
 
   // The list in Settings.
   async function renderModels() {

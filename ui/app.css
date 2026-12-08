@@ -18,6 +18,8 @@
   --good-soft: #e3f6ee;
   --bad: #d12f4a;
   --bad-soft: #fdecef;
+  --warn: #9a4a00;
+  --warn-soft: #fff1d6;
   --shadow: 0 1px 2px rgba(20, 20, 40, 0.05), 0 8px 24px rgba(20, 20, 40, 0.06);
   --radius: 12px;
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -43,6 +45,8 @@
     --good-soft: #12301f;
     --bad: #ff6b81;
     --bad-soft: #3a1820;
+    --warn: #ffc56b;
+    --warn-soft: rgba(255, 176, 50, 0.14);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
   }
 }
@@ -230,6 +234,10 @@ button:disabled { cursor: default; }
 .chip.wide { grid-column: span 2; }
 .chip:disabled { opacity: .5; }
 .hint { margin: 9px 0 0; color: var(--text-2); font-size: 13px; min-height: 19px; }
+.plug-note { margin-top: 10px; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px;
+  background: var(--warn-soft); color: var(--warn); font-size: 13px; line-height: 1.4; }
+.plug-note svg { width: 20px; height: 20px; flex: none; margin-top: -1px; }
+.plug-note b { font-weight: 700; }
 
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 11px; padding: 3px; gap: 2px; }
 .seg button {
