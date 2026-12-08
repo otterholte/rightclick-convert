@@ -252,6 +252,13 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Big files come in pieces of this size, each its own request, so a slow
+/// connection only has to finish one piece in time, and a dropped one costs
+/// one piece.
+const PIECE: u64 = 32 << 20;
+/// Tries per piece before the download is reported as failed.
+const TRIES: u32 = 5;
+
 fn agent() -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     // The system's own certificate store and proxy settings, so downloads
@@ -259,7 +266,9 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build())
         .timeout_connect(Some(std::time::Duration::from_secs(30)))
-        .timeout_recv_body(Some(std::time::Duration::from_secs(120)))
+        .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
+        // Per request, so per piece: 32 MB in 5 minutes is about 110 KB/s.
+        .timeout_recv_body(Some(std::time::Duration::from_secs(300)))
         .build()
         .new_agent()
 }
@@ -280,43 +289,86 @@ pub fn download(m: &Model, cancel: &AtomicBool, progress: &(dyn Fn(u64) + Sync))
         let _ = std::fs::remove_file(&part);
         have = 0;
     }
-    if have < m.bytes {
-        let url = m.download_url();
-        let mut req = agent().get(&url);
-        if have > 0 {
-            req = req.header("Range", &format!("bytes={have}-"));
-        }
-        let resp = req.call().map_err(|e| anyhow!("Could not download {}: {e}", m.name))?;
-        // A server that ignores the range sends the whole file again.
-        let resumed = resp.status() == 206;
-        if !resumed {
-            have = 0;
-        }
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .append(resumed)
-            .truncate(!resumed)
-            .open(&part)
-            .with_context(|| format!("Could not write {}", part.display()))?;
-        let mut body = resp.into_body().into_reader();
-        let mut buf = vec![0u8; 256 * 1024];
-        progress(have);
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                bail!("Cancelled");
+    let url = m.download_url();
+    let agent = agent();
+    progress(have);
+    let mut failures = 0;
+    while have < m.bytes {
+        let before = have;
+        match fetch_piece(&agent, &url, m, &part, &mut have, cancel, progress) {
+            Ok(()) => failures = 0,
+            Err(e) => {
+                if cancel.load(Ordering::Relaxed) {
+                    bail!("Cancelled");
+                }
+                // Anything received counts as progress, so only a piece that
+                // keeps failing with nothing to show ends the download.
+                failures = if have > before { 1 } else { failures + 1 };
+                if failures >= TRIES {
+                    return Err(e);
+                }
+                for _ in 0..failures * 4 {
+                    if cancel.load(Ordering::Relaxed) {
+                        bail!("Cancelled");
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
             }
-            let n = body.read(&mut buf).map_err(|e| anyhow!("The download of {} was interrupted: {e}", m.name))?;
-            if n == 0 {
-                break;
-            }
-            file.write_all(&buf[..n]).with_context(|| format!("Could not write {}", part.display()))?;
-            have += n as u64;
-            progress(have.min(m.bytes));
         }
-        file.flush()?;
     }
     verify_and_install(m, &part, &dest)
+}
+
+/// Fetch the next piece of `m` into `part`, which holds `have` bytes, and
+/// add what arrives to `have` (also when it fails part way).
+fn fetch_piece(
+    agent: &ureq::Agent,
+    url: &str,
+    m: &Model,
+    part: &Path,
+    have: &mut u64,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(u64) + Sync),
+) -> Result<()> {
+    let end = (*have + PIECE).min(m.bytes) - 1;
+    let resp = agent
+        .get(url)
+        .header("Range", &format!("bytes={}-{end}", *have))
+        .call()
+        .map_err(|e| anyhow!("Could not download {}: {e}", m.name))?;
+    // A server that ignores the range sends the whole file again.
+    let resumed = resp.status() == 206;
+    if !resumed {
+        *have = 0;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(resumed)
+        .truncate(!resumed)
+        .open(part)
+        .with_context(|| format!("Could not write {}", part.display()))?;
+    let mut body = resp.into_body().into_with_config().limit(m.bytes + 1).reader();
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Cancelled");
+        }
+        let n = body.read(&mut buf).map_err(|e| anyhow!("The download of {} was interrupted: {e}", m.name))?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).with_context(|| format!("Could not write {}", part.display()))?;
+        *have += n as u64;
+        progress((*have).min(m.bytes));
+    }
+    file.flush()?;
+    if *have > m.bytes {
+        let _ = std::fs::remove_file(part);
+        *have = 0;
+        bail!("The download of {} was longer than expected", m.name);
+    }
+    Ok(())
 }
 
 fn verify_and_install(m: &Model, part: &Path, dest: &Path) -> Result<PathBuf> {
