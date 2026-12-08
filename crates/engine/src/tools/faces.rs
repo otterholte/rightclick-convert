@@ -9,6 +9,10 @@ use anyhow::{bail, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const DET: usize = 640;
+/// How sure the detector must be. 0.7 missed real faces (an 1860s portrait
+/// scored 0.69); the faces it lets through below that were all real in the
+/// test photos, and a stray one is too small to be enhanced anyway.
+const MIN_SCORE: f32 = 0.62;
 const FACE: usize = 512;
 /// Where GFPGAN expects eyes, nose and mouth corners (FFHQ alignment).
 const TEMPLATE: [[f32; 2]; 5] =
@@ -24,7 +28,7 @@ pub struct Face {
 }
 
 /// Run the detector on one region of the picture, shrunk to fit its input.
-fn detect_region(px: &Pixels, net: &mut Net, region: [usize; 4], fell_back: &mut bool) -> Result<Vec<Face>> {
+fn detect_region(px: &Pixels, net: &mut Net, region: [usize; 4], fit: usize, fell_back: &mut bool) -> Result<Vec<Face>> {
     let [x0, y0, rw, rh] = region;
     let step = if px.alpha { 4 } else { 3 };
     let mut crop = Vec::with_capacity(rw * rh * 3);
@@ -34,7 +38,7 @@ fn detect_region(px: &Pixels, net: &mut Net, region: [usize; 4], fell_back: &mut
             crop.extend_from_slice(&px.data[p..p + 3]);
         }
     }
-    let scale = (DET as f32 / rw.max(rh) as f32).min(1.0);
+    let scale = (fit.min(DET) as f32 / rw.max(rh) as f32).min(1.0);
     let (sw, sh) = (((rw as f32 * scale).round() as usize).clamp(1, DET), ((rh as f32 * scale).round() as usize).clamp(1, DET));
     let crop = Pixels { w: rw as u32, h: rh as u32, alpha: false, data: crop };
     let small = if (sw, sh) == (rw, rh) { crop } else { crop.resize_exact(sw as u32, sh as u32)? };
@@ -77,7 +81,7 @@ fn detect_region(px: &Pixels, net: &mut Net, region: [usize; 4], fell_back: &mut
             for c in 0..cols {
                 let idx = r * cols + c;
                 let score = (cls[idx].clamp(0.0, 1.0) * obj[idx].clamp(0.0, 1.0)).sqrt();
-                if score < 0.7 {
+                if score < MIN_SCORE {
                     continue;
                 }
                 let cx = (c as f32 + bbox[idx * 4]) * s;
@@ -115,8 +119,14 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 /// overlapping quarters, so small faces in a group photo are not missed.
 pub fn detect(px: &Pixels, net: &mut Net, fell_back: &mut bool) -> Result<Vec<Face>> {
     let (w, h) = (px.w as usize, px.h as usize);
-    let mut regions = vec![[0, 0, w, h]];
+    // The detector sees each face best at a certain size, so the whole
+    // picture is searched twice: fitted to 640 pixels (small faces) and to
+    // 320 (a face that fills the picture, which at 640 is too big for it).
     let longest = w.max(h);
+    let mut regions = vec![([0, 0, w, h], DET, false)];
+    if longest > 400 {
+        regions.push(([0, 0, w, h], 320, false));
+    }
     if longest > 1400 {
         let n = if longest > 3600 { 3 } else { 2 };
         let (tw, th) = ((w as f32 / n as f32 * 1.25) as usize, (h as f32 / n as f32 * 1.25) as usize);
@@ -125,14 +135,14 @@ pub fn detect(px: &Pixels, net: &mut Net, fell_back: &mut bool) -> Result<Vec<Fa
             for i in 0..n {
                 let x = if n == 1 { 0 } else { (w - tw) * i / (n - 1) };
                 let y = if n == 1 { 0 } else { (h - th) * j / (n - 1) };
-                regions.push([x, y, tw, th]);
+                regions.push(([x, y, tw, th], DET, true));
             }
         }
     }
     let mut all = Vec::new();
-    for (i, region) in regions.into_iter().enumerate() {
-        let mut found = detect_region(px, net, region, fell_back)?;
-        if i > 0 {
+    for (region, fit, tile) in regions {
+        let mut found = detect_region(px, net, region, fit, fell_back)?;
+        if tile {
             // A face touching a quarter's inner edge is probably cut off; the
             // neighbouring quarter or the whole-picture pass has it complete.
             let [x0, y0, rw, rh] = region;
