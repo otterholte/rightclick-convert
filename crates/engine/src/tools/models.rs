@@ -39,6 +39,10 @@ pub struct Model {
     /// out of the add-on everywhere else.
     #[serde(default)]
     pub os: Option<String>,
+    /// Only useful with a graphics card of its own (SeedVR2): left out of
+    /// the add-on on PCs that have just the processor's graphics.
+    #[serde(default)]
+    pub gpu: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -63,6 +67,9 @@ pub fn manifest() -> &'static Manifest {
     M.get_or_init(|| {
         let mut m = full_manifest().clone();
         m.models.retain(|x| x.os.as_deref().map(|os| os == std::env::consts::OS).unwrap_or(true));
+        if m.models.iter().any(|x| x.gpu) && !super::seedvr::card_listed() {
+            m.models.retain(|x| !x.gpu);
+        }
         m
     })
 }
@@ -429,6 +436,7 @@ mod tests {
             source: String::new(),
             unpack: true,
             os: None,
+            gpu: false,
         };
         assert!(present_in(&dir, &m).is_none());
         let dest = dir.join(unpacked_name(&m));

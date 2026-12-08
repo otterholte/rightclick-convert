@@ -66,16 +66,6 @@
       "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet"
     },
     {
-      "id": "gfpgan",
-      "name": "GFPGAN v1.4",
-      "use": "Face restoration",
-      "file": "gfpgan-v1.4.onnx",
-      "bytes": 340351501,
-      "sha256": "c12660fddaab12e86c9b3bdd3b3c71485e5b505c04cbf29e6e59e95d369dcb9f",
-      "license": "Apache-2.0",
-      "source": "https://github.com/TencentARC/GFPGAN"
-    },
-    {
       "id": "scunet",
       "name": "SCUNet",
       "use": "Removes noise, grain and JPEG artefacts",
@@ -116,7 +106,8 @@
       "license": "MIT",
       "source": "https://github.com/leejet/stable-diffusion.cpp",
       "unpack": true,
-      "os": "windows"
+      "os": "windows",
+      "gpu": true
     },
     {
       "id": "seedvr2-3b",
@@ -128,7 +119,8 @@
       "sha256": "e0fe9861eef8b3b763020374bab932309da30ee89a82cf2221a4781bd3b546d7",
       "license": "Apache-2.0",
       "source": "https://github.com/ByteDance-Seed/SeedVR",
-      "os": "windows"
+      "os": "windows",
+      "gpu": true
     },
     {
       "id": "seedvr2-vae",
@@ -140,7 +132,8 @@
       "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
       "license": "Apache-2.0",
       "source": "https://github.com/ByteDance-Seed/SeedVR",
-      "os": "windows"
+      "os": "windows",
+      "gpu": true
     }
   ]
 }

@@ -69,13 +69,19 @@ pub fn model_ids() -> Vec<&'static str> {
 /// sd-cli once it is installed; before that, the display adapters Windows
 /// lists (good enough to decide whether to download it).
 pub fn has_card() -> bool {
-    if std::env::var_os("RCC_SEEDVR2_DEVICE").is_some() {
-        return true;
+    if !card_listed() {
+        return false;
     }
     if models::is_installed(ENGINE) {
         return device().is_some();
     }
-    display_adapters().iter().any(|d| !integrated(d) && !virtual_adapter(d))
+    true
+}
+
+/// Windows lists a graphics card that is not built into the processor (or
+/// RCC_SEEDVR2_DEVICE says to use one). Cheap: reads the registry only.
+pub fn card_listed() -> bool {
+    std::env::var_os("RCC_SEEDVR2_DEVICE").is_some() || display_adapters().iter().any(|d| !integrated(d) && !virtual_adapter(d))
 }
 
 /// Display adapters that are not real graphics cards.

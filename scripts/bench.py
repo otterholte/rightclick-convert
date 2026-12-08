@@ -43,10 +43,9 @@ CASES = [
     ("Enhance Artwork", "256×256", ["realesrgan-anime"], ["--tool", "upscale-art"], "photo256.png"),
     ("Remove Background", "1024×1024", ["isnet-general"], ["--tool", "remove-bg"], "photo1024.jpg"),
     ("Remove Background, small model", "1024×1024", ["u2netp"], ["--tool", "remove-bg", "--small-model"], "photo1024.jpg"),
-    ("Enhance Faces", "512×512, one face", ["yunet", "gfpgan"], ["--tool", "restore-faces"], "photo512.png"),
     ("Remove Noise", "512×512", ["scunet"], ["--tool", "restore-denoise"], "noisy512.png"),
     ("Repair Scratches", "512×512", ["scratch-detector"], ["--tool", "restore-scratches"], "scratched512.png"),
-    ("Automatic Restoration", "256×256 old photo", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet", "gfpgan"], ["--tool", "restore"], "old256.jpg"),
+    ("Automatic Restoration", "256×256 old photo", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet"], ["--tool", "restore"], "old256.jpg"),
 ]
 
 

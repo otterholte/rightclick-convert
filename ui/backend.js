@@ -71,7 +71,6 @@
     m("isnet-general", "IS-Net General", "Remove Background", 170.4, "Apache-2.0"),
     m("u2netp", "U²-Net small", "Remove Background (small model)", 4.4, "Apache-2.0"),
     m("yunet", "YuNet face detector", "Finds faces", 0.22, "MIT", true, true),
-    m("gfpgan", "GFPGAN v1.4", "Enhance Faces", 324.6, "Apache-2.0"),
     m("scunet", "SCUNet", "Remove Noise", 71, "Apache-2.0"),
     m("scratch-detector", "Scratch detector", "Repair Scratches", 143.6, "MIT"),
   ];
@@ -85,7 +84,7 @@
   const needed = (t) => {
     if (!t) return [];
     if (t.tool === "upscale") return NEEDS.upscale[t.upscale || "fast"];
-    return { "remove-background": [t.smallModel ? "u2netp" : "isnet-general"], faces: ["yunet", "gfpgan"], denoise: ["scunet"], scratches: ["scratch-detector"], restore: ["scunet", "yunet", "gfpgan"] }[t.tool] || [];
+    return { "remove-background": [t.smallModel ? "u2netp" : "isnet-general"], denoise: ["scunet"], scratches: ["scratch-detector"], restore: ["scunet", "yunet", "gfpgan"] }[t.tool] || [];
   };
   const swatch = (a, b) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="640" height="420" fill="url(#g)"/><circle cx="320" cy="200" r="110" fill="#fff" fill-opacity=".85"/></svg>`);
   const KINDS = {
@@ -159,7 +158,7 @@
     setDesktopShortcut: async (on) => on,
     toolCatalog: async () => ({
       exts: ["jpg", "jpeg", "jfif", "png", "webp", "heic", "gif", "bmp", "tiff", "avif"],
-      actions: ["resize-50", "resize-1920", "resize", "upscale-2x", "upscale-4x", "upscale-4x-hq", "upscale-art", "upscale", "remove-bg", "restore", "restore-faces", "restore-denoise", "restore-scratches", "strip-metadata"].map((id) => ({ id })),
+      actions: ["resize-50", "resize-1920", "resize", "upscale-4x-hq", "upscale-art", "upscale", "remove-bg", "restore-denoise", "restore-scratches", "strip-metadata"].map((id) => ({ id })),
     }),
     toolNeeds: async (paths, options) => {
       const missing = needed(options.tool).map((id) => MODELS.find((x) => x.id === id)).filter((x) => x && !x.installed);

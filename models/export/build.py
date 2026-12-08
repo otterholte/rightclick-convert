@@ -20,12 +20,15 @@ if "--out" in sys.argv:
 sys.path.insert(0, str(HERE))
 import common  # noqa: E402
 
-EXPORTS = [["realesrgan.py"], ["gfpgan.py"], ["denoise.py", "scunet"], ["oldphoto.py"], ["ddcolor.py"]]
+EXPORTS = [["realesrgan.py"], ["denoise.py", "scunet"], ["oldphoto.py"], ["ddcolor.py"]]
 UPSTREAM = ["isnet-general-use.onnx", "u2netp.onnx", "face_detection_yunet_2023mar.onnx"]
 
 
 def main():
-    manifest = json.loads((HERE.parent / "manifest.json").read_text())["models"]
+    # Models with an address of their own (SeedVR2) are downloaded from there
+    # by the app, so they are not built or published here.
+    manifest = [m for m in json.loads((HERE.parent / "manifest.json").read_text())["models"]
+                if not m.get("url") or m["file"] in UPSTREAM]
     for name in UPSTREAM:
         common.passthrough(name)
     for script in EXPORTS:

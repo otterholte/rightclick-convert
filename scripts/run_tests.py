@@ -304,17 +304,6 @@ def tools_tests():
         return "white background"
     ai("tool-remove-background-white", ["isnet-general"], ["--tool", "remove-bg", "--background", "#ffffff", fixtures / "portrait.jpg"], "jpg", extra=on_white)
 
-    def face_only(outs, fin):
-        with Image.open(outs[0]) as im:
-            face = diff(im, portrait, (180, 60, 290, 180))
-            corner = diff(im, portrait, (380, 380, 512, 512))
-        assert face > 1.0, f"the face did not change ({face:.2f})"
-        assert corner < 1.5, f"the rest of the picture changed ({corner:.2f})"
-        named("-faces-enhanced")(outs, fin)
-        return f"face changed {face:.1f}, elsewhere {corner:.1f}"
-    ai("tool-enhance-faces", ["yunet", "gfpgan"], ["--tool", "restore-faces", fixtures / "portrait.jpg"], "jpg", extra=face_only)
-    ai("tool-enhance-faces-none-found", ["yunet", "gfpgan"], ["--tool", "restore-faces", IN / "photo.jpg"], "jpg", expect_note="No faces were found")
-
     # Noise: the result must be closer to the clean picture than the noisy one was.
     clean = portrait.crop((128, 0, 384, 256))
     noise = Image.merge("RGB", [Image.effect_noise(clean.size, 22) for _ in range(3)])
@@ -384,7 +373,7 @@ def tools_tests():
             assert diff(Image.merge("RGB", [bands[0]] * 3), im) < 2, "a black and white photo must stay black and white"
         named("-restored")(outs, fin)
         return ""
-    ai("tool-restore-automatic", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet", "gfpgan"],
+    ai("tool-restore-automatic", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet"],
        ["--tool", "restore", src / "aged.jpg"], "jpg", extra=restored)
 
     # --- Models: a clear message when one is missing; downloads are checked --
