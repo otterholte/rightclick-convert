@@ -19,7 +19,7 @@ pub const FOLDER_NAME: &str = "RightClick Convert AI tools";
 pub fn folder_in(chosen: &Path) -> PathBuf {
     let ours = chosen.file_name().map(|n| n == FOLDER_NAME).unwrap_or(false);
     // A folder that already holds the models (copied from another computer) is used as it is.
-    let holds_models = models::manifest().models.iter().any(|m| chosen.join(&m.file).is_file());
+    let holds_models = models::manifest().models.iter().any(|m| models::present_in(chosen, m).is_some());
     if ours || holds_models {
         chosen.to_path_buf()
     } else {
@@ -134,21 +134,44 @@ fn carry_over(from: &Path, to: &Path) -> Result<()> {
         return Ok(());
     }
     for m in &models::manifest().models {
-        let (src, dest) = (from.join(&m.file), to.join(&m.file));
-        let whole = |p: &Path| std::fs::metadata(p).map(|md| md.len() == m.bytes).unwrap_or(false);
-        if !whole(&src) || whole(&dest) {
+        let name = models::stored_name(m);
+        let (src, dest) = (from.join(name), to.join(name));
+        if models::present_in(from, m).is_none() || models::present_in(to, m).is_some() {
             continue;
         }
         if std::fs::rename(&src, &dest).is_err() {
-            let part = to.join(format!("{}.moving", m.file));
-            std::fs::copy(&src, &part).with_context(|| format!("{} could not be copied to {}", m.name, to.display()))?;
-            std::fs::rename(&part, &dest)?;
-            let _ = std::fs::remove_file(&src);
+            let part = to.join(format!("{name}.moving"));
+            if m.unpack {
+                let _ = std::fs::remove_dir_all(&part);
+                copy_dir(&src, &part).with_context(|| format!("{} could not be copied to {}", m.name, to.display()))?;
+                let _ = std::fs::remove_dir_all(&dest);
+                std::fs::rename(&part, &dest)?;
+                let _ = std::fs::remove_dir_all(&src);
+            } else {
+                std::fs::copy(&src, &part).with_context(|| format!("{} could not be copied to {}", m.name, to.display()))?;
+                std::fs::rename(&part, &dest)?;
+                let _ = std::fs::remove_file(&src);
+            }
         }
     }
     // What Core ML prepared belongs to the old place; it is made again when needed.
     let _ = std::fs::remove_dir_all(from.join("coreml-cache"));
     let _ = std::fs::remove_dir(from);
+    Ok(())
+}
+
+/// Copy a folder and everything in it.
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let dest = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &dest)?;
+        } else {
+            std::fs::copy(entry.path(), dest)?;
+        }
+    }
     Ok(())
 }
 
@@ -164,11 +187,16 @@ pub fn set_folder(chosen: Option<&Path>) -> Result<PathBuf> {
         None => models::default_dir(),
     };
     let to_move: u64 = if old_there && old != new {
-        models::manifest().models.iter().filter(|m| old.join(&m.file).is_file() && !new.join(&m.file).is_file()).map(|m| m.bytes).sum()
+        models::manifest().models.iter().filter(|m| models::present_in(&old, m).is_some() && models::present_in(&new, m).is_none()).map(|m| m.bytes).sum()
     } else {
         0
     };
-    let to_download: u64 = models::manifest().models.iter().filter(|m| !models::is_bundled(m) && !old.join(&m.file).is_file() && !new.join(&m.file).is_file()).map(|m| m.bytes).sum();
+    let to_download: u64 = models::manifest()
+        .models
+        .iter()
+        .filter(|m| !models::is_bundled(m) && models::present_in(&old, m).is_none() && models::present_in(&new, m).is_none())
+        .map(|m| m.bytes)
+        .sum();
     check_folder(&new, to_move + to_download)?;
     if old_there {
         carry_over(&old, &new)?;
@@ -204,7 +232,7 @@ pub fn use_folder(folder: &Path) -> Result<()> {
     let absent: Vec<&str> = models::manifest()
         .models
         .iter()
-        .filter(|m| !models::is_bundled(m) && std::fs::metadata(folder.join(&m.file)).map(|md| md.len() != m.bytes).unwrap_or(true))
+        .filter(|m| !models::is_bundled(m) && models::present_in(folder, m).is_none())
         .map(|m| m.name.as_str())
         .collect();
     if !absent.is_empty() {

@@ -479,17 +479,27 @@ def tools_tests():
     drive.mkdir(); drive2.mkdir()
     folder = drive / "RightClick Convert AI tools"
 
+    def stored(m):
+        """A model's name in the folder: its file, or for a zip the folder it unpacks to."""
+        return m["file"][:-4] if m.get("unpack") else m["file"]
+
     def adds():
+        # A zip is unpacked when installed and not kept, so it can't be served
+        # again: put the unpacked folder (with its mark) where it will be.
+        folder.mkdir()
+        for m in models.values():
+            if m.get("unpack") and not m.get("bundled"):
+                shutil.copytree(Path(engine["modelsDir"]) / stored(m), folder / stored(m))
         code, out, err = cli("--ai-tools", "add", "--folder", drive)
         assert code == 0, err
         st = status()
         assert st["on"] and st["custom"] and st["missingBytes"] == 0, st
         assert Path(st["folder"]) == folder, st["folder"]
-        got = sorted(f.name for f in folder.iterdir() if f.suffix == ".onnx")
-        need = sorted(m["file"] for m in models.values() if not m.get("bundled"))
+        got = sorted(f.name for f in folder.iterdir() if not f.name.endswith((".part", ".moving")))
+        need = sorted(stored(m) for m in models.values() if not m.get("bundled"))
         assert got == need, f"in the folder: {got}"
         assert (box / "state.txt").read_text().splitlines()[0] == "on"
-        return f"{len(got)} models, {sum(f.stat().st_size for f in folder.iterdir()) // 1048576} MB, in the chosen folder"
+        return f"{len(got)} models, {sum(f.stat().st_size for f in folder.rglob('*') if f.is_file()) // 1048576} MB, in the chosen folder"
     record("addon-adds-everything-to-the-chosen-folder", time.time(), adds)
 
     def runs_from_there():

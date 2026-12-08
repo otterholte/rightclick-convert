@@ -114,7 +114,7 @@ pub fn bundled_dir() -> PathBuf {
 }
 
 /// The folder an unpacked zip goes into: its name without `.zip`.
-fn unpacked_name(m: &Model) -> &str {
+pub fn unpacked_name(m: &Model) -> &str {
     m.file.strip_suffix(".zip").unwrap_or(&m.file)
 }
 
@@ -122,8 +122,18 @@ fn unpacked_name(m: &Model) -> &str {
 /// left half-unpacked is never used.
 const UNPACKED_MARK: &str = ".unpacked-sha256";
 
+/// What a model is called once installed in a folder: its file, or for a
+/// zip the folder it was unpacked into.
+pub fn stored_name(m: &Model) -> &str {
+    if m.unpack {
+        unpacked_name(m)
+    } else {
+        &m.file
+    }
+}
+
 /// The model (or unpacked folder) in `dir`, when it is complete.
-fn present_in(dir: &Path, m: &Model) -> Option<PathBuf> {
+pub fn present_in(dir: &Path, m: &Model) -> Option<PathBuf> {
     if m.unpack {
         let folder = dir.join(unpacked_name(m));
         let mark = std::fs::read_to_string(folder.join(UNPACKED_MARK)).ok()?;
