@@ -196,8 +196,7 @@ fn build(path: &PathBuf, device: Device, fixed: Option<(usize, usize)>) -> Resul
             } else if cfg!(target_os = "macos") {
                 use ort::ep::coreml::{ComputeUnits, ModelFormat};
                 // Compiled models are kept, so only the first use is slow.
-                let cache = models::models_dir().join("coreml-cache");
-                let _ = std::fs::create_dir_all(&cache);
+                let cache = coreml_cache(path, fixed);
                 let coreml = ort::ep::CoreML::default()
                     .with_model_format(ModelFormat::MLProgram)
                     .with_compute_units(ComputeUnits::All)
@@ -211,6 +210,48 @@ fn build(path: &PathBuf, device: Device, fixed: Option<(usize, usize)>) -> Resul
         }
     }
     b.commit_from_file(path).map_err(|err| anyhow!("{err}"))
+}
+
+/// Where Core ML keeps its compiled copy of a model. Core ML compiles for
+/// one input size and the cache does not tell sizes apart (a copy made for
+/// 160 pixel tiles refuses 288 pixel ones), so each size gets a folder of
+/// its own. Only the few most recently used sizes of a model are kept.
+fn coreml_cache(model: &std::path::Path, fixed: Option<(usize, usize)>) -> PathBuf {
+    const KEEP: usize = 3;
+    let root = models::models_dir().join("coreml-cache");
+    let stem = model.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "model".into());
+    let size = match fixed {
+        Some((h, w)) => format!("{h}x{w}"),
+        None => "any".into(),
+    };
+    let dir = root.join(format!("{stem}@{size}"));
+    let _ = std::fs::create_dir_all(&dir);
+    // A marker rewritten on every use says how recently this size was wanted.
+    let _ = std::fs::write(dir.join("used"), b"");
+    let used = |d: &std::path::Path| std::fs::metadata(d.join("used")).and_then(|m| m.modified()).ok();
+    let mut same: Vec<PathBuf> = std::fs::read_dir(&root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p != &dir && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{stem}@"))))
+        .collect();
+    same.sort_by_key(|p| std::cmp::Reverse(used(p)));
+    for old in same.into_iter().skip(KEEP - 1) {
+        let _ = std::fs::remove_dir_all(old);
+    }
+    dir
+}
+
+/// A model run through Core ML is compiled once per input size, which takes
+/// seconds and disk space. So on a Mac's graphics backend, tiles come in a
+/// few standard sizes instead of one made to measure for each picture.
+pub fn standard_tile(model_id: &str, backend: Backend, wanted: usize, limit: usize) -> usize {
+    let coreml = cfg!(target_os = "macos") && backend != Backend::Cpu && gpu_backend().is_some() && (backend == Backend::Gpu || gpu_suits(model_id));
+    if !coreml {
+        return wanted;
+    }
+    [64usize, 96, 128, 192, 256, 384, 512, 768, 1024].into_iter().find(|s| *s >= wanted).unwrap_or(limit).min(limit.max(wanted))
 }
 
 /// With RCC_TRACE set, say on the error stream why a model left the

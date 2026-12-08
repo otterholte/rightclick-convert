@@ -3,6 +3,7 @@
 // app (outside the extension's sandbox) turns into the actual conversion.
 import Cocoa
 import FinderSync
+import os.log
 
 class FinderSync: FIFinderSync {
     private let catalog: Catalog?
@@ -14,7 +15,7 @@ class FinderSync: FIFinderSync {
         catalog = Bundle.main.url(forResource: "menu", withExtension: "json").flatMap(Catalog.load)
         super.init()
         // For bug reports and the build's own checks: can the state be read from inside the sandbox?
-        NSLog("RightClick Convert menu: AI tools: %@", aiToolsAdded() ? "added" : "not added")
+        os_log("RightClick Convert menu: AI tools: %{public}@", aiToolsAdded() ? "added" : "not added")
         // Every folder, so the menu is there wherever you right-click.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
     }

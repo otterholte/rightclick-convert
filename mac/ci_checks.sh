@@ -33,6 +33,11 @@ rm -rf "$DATA/models"
 if [ -d "$ROOT/models-out" ]; then printf 'on\n%s\n' "$ROOT/models-out" > "$DATA/ai-tools.txt"; else rm -f "$DATA/ai-tools.txt"; fi
 
 echo "== Finder extension"
+# Listen to what the extension says as it starts.
+MENU_LOG="$(mktemp /tmp/rcc-menu-log.XXXX)"
+log stream --style compact --level info --predicate 'process == "RightClickConvertFinder" OR eventMessage CONTAINS "RightClickConvertFinder"' > "$MENU_LOG" 2>&1 &
+LOG_PID=$!
+sleep 3
 pluginkit -a "$APPEX"
 pluginkit -e use -i app.rightclickconvert.finder
 if wait_for 15 sh -c 'pluginkit -m -i app.rightclickconvert.finder | grep -q "^+"'; then
@@ -48,13 +53,14 @@ else
   log show --last 2m --predicate 'process == "pkd" OR process == "Finder"' --style compact 2>/dev/null | grep -i -m 20 rightclick || true
 fi
 if [ -d "$ROOT/models-out" ]; then
-  seen() { log show --last 5m --predicate 'eventMessage CONTAINS "RightClick Convert menu"' --style compact 2>/dev/null | grep -q "AI tools: added"; }
-  if wait_for 6 seen; then
+  if wait_for 30 grep -q "AI tools: added" "$MENU_LOG"; then
     pass "the Finder menu sees that the AI tools are added (it can read the app's state from inside its sandbox)"
   else
-    fail "the Finder menu does not see the AI tools as added: $(log show --last 5m --predicate 'eventMessage CONTAINS "RightClick Convert menu"' --style compact 2>/dev/null | tail -3)"
+    fail "the Finder menu does not see the AI tools as added. What the extension logged:"
+    grep -v "^Filtering\|^Timestamp" "$MENU_LOG" | tail -15 | cut -c1-300 | sed 's/^/    /'
   fi
 fi
+kill "$LOG_PID" 2>/dev/null
 shot finder
 
 echo "== Right-click hand-over (the link the Finder menu opens)"

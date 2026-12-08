@@ -97,8 +97,9 @@ pub fn run_model(
     let held = (px.w as u64 * px.h as u64 * (16 * 3 + 4)) / 1_000_000;
     let budget = t.memory_budget_mb().saturating_sub(held).max(300);
     let pad = 16usize;
-    let tile = tile::tile_for_budget(budget, per_mp, base, 8, largest);
-    let tile = tile::balanced(px.w as usize, px.h as usize, tile, pad, 8).max(48);
+    let limit = tile::tile_for_budget(budget, per_mp, base, 8, largest);
+    let tile = tile::balanced(px.w as usize, px.h as usize, limit, pad, 8).max(48);
+    let tile = super::runtime::standard_tile(model_id, t.backend, tile, limit);
     let mut net = Net::load(model_id, t.backend, Some((tile, tile)))?;
     let tiling = Tiling { scale: 4, tile, pad, multiple: 8, extra: None, range: (0.0, 1.0) };
     let rgb = tile::run(&mut net, px, &tiling, cancel, progress, fell_back)?;
