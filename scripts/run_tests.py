@@ -3,10 +3,16 @@ checks that each result opens and is what it claims to be.
 
     python scripts/run_tests.py            # everything
     python scripts/run_tests.py image pdf  # only some groups
+    python scripts/run_tests.py tools      # the image tools
+
+The image tools that use an AI model are tested with the models that are
+installed (`rcc-cli --models install all`, or RCC_MODELS pointing at a
+folder of them); a tool whose model is missing is reported as skipped, or as
+failed when RCC_TEST_REQUIRE_MODELS is set (as it is on the build servers).
 """
-import json, shutil, subprocess, sys, time
+import functools, http.server, json, os, shutil, subprocess, sys, threading, time
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 ROOT = Path(__file__).resolve().parent.parent
 IN = ROOT / "testdata" / "in"
@@ -31,10 +37,10 @@ GROUPS = {"image": "image", "video": "video", "audio": "audio", "pdf": "pdf",
 results = []
 
 
-def run(args, timeout=600):
+def run(args, timeout=600, env=None):
     t = time.time()
     p = subprocess.run([str(CLI), "--quiet", *map(str, args)], capture_output=True, text=True, timeout=timeout,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace", env={**os.environ, **env} if env else None)
     events = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")]
     return events, time.time() - t
 
@@ -134,6 +140,275 @@ def case(name, group, args, target, expect_note=None, extra=None, expect_fail=No
         status, detail = "FAIL", str(e)
     results.append((group, name, status, detail, secs))
     return fin
+
+
+def tools_tests():
+    """The image tools: resize, metadata, upscale, background, restoration."""
+    fixtures = ROOT / "scripts" / "fixtures"
+    src = OUT / "tools-src"
+    if src.exists():
+        shutil.rmtree(src)
+    src.mkdir(parents=True)
+    portrait = Image.open(fixtures / "portrait.jpg").convert("RGB")  # 512 x 512
+
+    def diff(a, b, box=None):
+        """Mean difference between two pictures, 0-255."""
+        a, b = a.convert("RGB"), b.convert("RGB")
+        if box:
+            a, b = a.crop(box), b.crop(box)
+        return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean) / 3
+
+    def named(suffix):
+        def f(outs, fin):
+            assert outs[0].stem.endswith(suffix), f"name {outs[0].name}, wanted ...{suffix}"
+            return ""
+        return f
+
+    def size_is(w, h, suffix=None):
+        def f(outs, fin):
+            with Image.open(outs[0]) as im:
+                assert im.size == (w, h), f"size {im.size}, wanted {(w, h)}"
+            if suffix:
+                named(suffix)(outs, fin)
+            return ""
+        return f
+
+    # --- No AI: resize and metadata -------------------------------------
+    case("tool-resize-half", "tools", ["--tool", "resize-50", fixtures / "portrait.jpg"], "jpg", extra=size_is(256, 256, "-resized"))
+    with Image.open(IN / "photo.jpg") as im:
+        pw, ph = im.size
+    fit = (1920, round(ph * 1920 / pw)) if pw >= ph else (round(pw * 1920 / ph), 1920)
+    case("tool-resize-fit-1920", "tools", ["--tool", "resize-1920", IN / "photo.jpg"], "jpg", extra=size_is(*fit))
+    case("tool-resize-custom-width", "tools", ["--tool", "resize", "--width", "300", fixtures / "portrait.jpg"], "jpg", extra=size_is(300, 300))
+    case("tool-resize-percent", "tools", ["--tool", "resize", "--percent", "25", fixtures / "portrait.jpg"], "jpg", extra=size_is(128, 128))
+
+    def keeps_alpha(outs, fin):
+        with Image.open(outs[0]) as im:
+            im = im.convert("RGBA")
+            assert im.getpixel((2, 2))[3] == 0, "corner should be transparent"
+            assert im.getpixel((int(im.width * 0.3), int(im.height * 0.3)))[3] > 200, "disc should be opaque"
+        return "alpha ok"
+    case("tool-resize-keeps-transparency", "tools", ["--tool", "resize-50", IN / "logo.png"], "png", extra=keeps_alpha)
+    case("tool-resize-batch", "tools", ["--tool", "resize-50", fixtures / "portrait.jpg", IN / "photo.jpg", IN / "download.jfif"], "jpg",
+         extra=lambda outs, fin: f"{fin['done']} files" if fin["done"] == 3 else (_ for _ in ()).throw(AssertionError(f"{fin['done']} of 3")))
+
+    # Metadata: a camera name, a GPS position and a comment go in; none come out.
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCam"
+    exif[0x0110] = "Model X"
+    exif[0x8825] = {1: "N", 2: (51.0, 30.0, 0.0), 3: "W", 4: (0.0, 7.0, 0.0)}
+    portrait.save(src / "tagged.jpg", quality=90, exif=exif, comment=b"taken at home")
+    assert b"SecretCam" in (src / "tagged.jpg").read_bytes()
+
+    def jpg_clean(outs, fin):
+        data = outs[0].read_bytes()
+        for word in (b"SecretCam", b"Model X", b"taken at home"):
+            assert word not in data, f"{word.decode()} is still in the file"
+        with Image.open(outs[0]) as a, Image.open(src / "tagged.jpg") as b:
+            assert not a.getexif().get(0x010F), "camera name is still there"
+            assert ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox() is None, "the picture itself changed"
+        named("-no-metadata")(outs, fin)
+        return "no tags, picture untouched"
+    case("tool-metadata-jpg", "tools", ["--tool", "strip-metadata", src / "tagged.jpg"], "jpg", extra=jpg_clean)
+
+    from PIL import PngImagePlugin
+    info = PngImagePlugin.PngInfo()
+    info.add_text("Author", "Somebody Private")
+    info.add_text("Comment", "made with secret software")
+    portrait.resize((128, 128)).save(src / "tagged.png", pnginfo=info)
+
+    def png_clean(outs, fin):
+        data = outs[0].read_bytes()
+        assert b"Somebody Private" not in data and b"secret software" not in data, "text is still in the file"
+        with Image.open(outs[0]) as a, Image.open(src / "tagged.png") as b:
+            assert ImageChops.difference(a.convert("RGB"), b.convert("RGB")).getbbox() is None, "the picture itself changed"
+        return "no text, picture untouched"
+    case("tool-metadata-png", "tools", ["--tool", "strip-metadata", src / "tagged.png"], "png", extra=png_clean)
+
+    # The original is never replaced, and neither is an earlier result.
+    d = OUT / "tool-never-overwrites"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    shutil.copy(fixtures / "portrait.jpg", d / "holiday.jpg")
+    before = (d / "holiday.jpg").read_bytes()
+    t0 = time.time()
+    run(["--tool", "resize-50", d / "holiday.jpg"])
+    run(["--tool", "resize-50", d / "holiday.jpg"])
+    names = sorted(p.name for p in d.iterdir())
+    ok = (d / "holiday.jpg").read_bytes() == before and len(names) == 3 and "holiday-resized.jpg" in names
+    results.append(("tools", "tool-never-overwrites", "ok" if ok else "FAIL", ", ".join(names), time.time() - t0))
+
+    # --- AI tools ----------------------------------------------------------
+    listing = subprocess.run([str(CLI), "--models", "list"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    models = {m["id"]: m for m in json.loads(listing)}
+    have = {i for i, m in models.items() if m["installed"]}
+    engine = json.loads(subprocess.run([str(CLI), "--engine-info"], capture_output=True, text=True).stdout)
+    require = bool(os.environ.get("RCC_TEST_REQUIRE_MODELS"))
+    works = {True: "works", False: f"does not work here ({engine.get('gpuProblem')}), so the processor is used", None: "not tried"}[engine.get("gpuWorks")]
+    print(f"AI engine: {engine.get('problem') or 'ok'}; graphics: {engine.get('gpu') or 'none'} ({works}); "
+          f"memory {engine.get('memoryMb')} MB; models installed: {sorted(have)}", flush=True)
+
+    def ai(name, needs, args, target, **kw):
+        why = engine.get("problem") or ", ".join(f"{m} model not installed" for m in needs if m not in have)
+        if why:
+            results.append(("tools", name, "FAIL" if require else "SKIP", why, 0))
+            return
+        case(name, "tools", args, target, **kw)
+
+    small = portrait.resize((128, 128), Image.LANCZOS)
+    small.save(src / "small.png")
+    tiny = portrait.crop((150, 40, 342, 232)).resize((96, 96), Image.LANCZOS)
+    tiny.save(src / "tiny.png")
+
+    def upscaled(w, h, source, limit, suffix):
+        def f(outs, fin):
+            with Image.open(outs[0]) as im:
+                assert im.size == (w, h), f"size {im.size}, wanted {(w, h)}"
+                # Shrunk back down it must still be the same picture.
+                back = diff(im.resize(source.size, Image.LANCZOS), source)
+            assert back < limit, f"differs from the original by {back:.1f}"
+            named(suffix)(outs, fin)
+            return f"faithful to {back:.1f}"
+        return f
+    ai("tool-upscale-4x", ["realesr-general-x4v3"], ["--tool", "upscale-4x", src / "small.png"], "png", extra=upscaled(512, 512, small, 9, "-upscaled-4x"))
+    ai("tool-upscale-2x", ["realesr-general-x4v3"], ["--tool", "upscale-2x", src / "small.png"], "png", extra=upscaled(256, 256, small, 9, "-upscaled-2x"))
+    ai("tool-upscale-4x-high-quality", ["realesrgan-x4plus"], ["--tool", "upscale-4x-hq", src / "tiny.png"], "png", extra=upscaled(384, 384, tiny, 9, "-upscaled-4x"))
+    ai("tool-upscale-artwork", ["realesrgan-anime"], ["--tool", "upscale-art", src / "tiny.png"], "png", extra=upscaled(384, 384, tiny, 12, "-upscaled-4x"))
+    ai("tool-upscale-custom-width", ["realesr-general-x4v3"], ["--tool", "upscale", "--width", "300", src / "small.png"], "png", extra=size_is(300, 300))
+    # "No AI" needs no model and no engine at all.
+    case("tool-upscale-without-ai", "tools", ["--tool", "upscale", "--upscale-model", "lanczos", "--scale", "3", src / "small.png"], "png", extra=size_is(384, 384))
+
+    def cut_out(outs, fin):
+        with Image.open(outs[0]) as im:
+            assert im.mode == "RGBA", f"no transparency ({im.mode})"
+            alpha = im.getchannel("A")
+            kept = sum(alpha.histogram()[129:]) / (im.width * im.height)
+            assert 0.15 < kept < 0.85, f"{kept:.0%} of the picture kept"
+            assert alpha.getpixel((230, 120)) > 200, "the face should be kept"
+            assert alpha.getpixel((40, 250)) < 60 and alpha.getpixel((480, 60)) < 60, "the background should be gone"
+        named("-no-background")(outs, fin)
+        return f"{kept:.0%} kept"
+    ai("tool-remove-background", ["isnet-general"], ["--tool", "remove-bg", fixtures / "portrait.jpg"], "png", extra=cut_out)
+    ai("tool-remove-background-small-model", ["u2netp"], ["--tool", "remove-bg", "--small-model", fixtures / "portrait.jpg"], "png", extra=cut_out)
+
+    def on_white(outs, fin):
+        with Image.open(outs[0]) as im:
+            assert im.mode == "RGB", f"should have no transparency ({im.mode})"
+            assert min(im.getpixel((40, 250))) > 235, f"background should be white: {im.getpixel((40, 250))}"
+        return "white background"
+    ai("tool-remove-background-white", ["isnet-general"], ["--tool", "remove-bg", "--background", "#ffffff", fixtures / "portrait.jpg"], "jpg", extra=on_white)
+
+    def face_only(outs, fin):
+        with Image.open(outs[0]) as im:
+            face = diff(im, portrait, (180, 60, 290, 180))
+            corner = diff(im, portrait, (380, 380, 512, 512))
+        assert face > 1.0, f"the face did not change ({face:.2f})"
+        assert corner < 1.5, f"the rest of the picture changed ({corner:.2f})"
+        named("-faces-enhanced")(outs, fin)
+        return f"face changed {face:.1f}, elsewhere {corner:.1f}"
+    ai("tool-enhance-faces", ["yunet", "gfpgan"], ["--tool", "restore-faces", fixtures / "portrait.jpg"], "jpg", extra=face_only)
+    ai("tool-enhance-faces-none-found", ["yunet", "gfpgan"], ["--tool", "restore-faces", IN / "photo.jpg"], "jpg", expect_note="No faces were found")
+
+    # Noise: the result must be closer to the clean picture than the noisy one was.
+    clean = portrait.crop((128, 0, 384, 256))
+    noise = Image.merge("RGB", [Image.effect_noise(clean.size, 22) for _ in range(3)])
+    noisy = ImageChops.add(clean, noise, 1, -128)
+    noisy.save(src / "noisy.png")
+
+    def cleaner(outs, fin):
+        with Image.open(outs[0]) as im:
+            was, now = diff(noisy, clean), diff(im, clean)
+        assert now < was * 0.6, f"noise {was:.1f} -> {now:.1f}"
+        named("-denoised")(outs, fin)
+        return f"error {was:.1f} -> {now:.1f}"
+    ai("tool-remove-noise", ["scunet"], ["--tool", "restore-denoise", src / "noisy.png"], "png", extra=cleaner)
+
+    # Scratches: white lines drawn across an old-looking photo.
+    old = portrait.convert("L").convert("RGB")
+    scratched = old.copy()
+    mask = Image.new("L", old.size, 0)
+    for line in [(60, 0, 95, 511), (300, 20, 250, 500), (0, 330, 511, 300), (400, 0, 430, 260)]:
+        ImageDraw.Draw(scratched).line(line, fill=(245, 245, 245), width=3)
+        ImageDraw.Draw(mask).line(line, fill=255, width=3)
+    scratched.save(src / "scratched.png")
+
+    def repaired(outs, fin):
+        def err(im):
+            d = ImageChops.difference(im.convert("L"), old.convert("L"))
+            return ImageStat.Stat(d, mask).mean[0]
+        with Image.open(outs[0]) as im:
+            was, now = err(scratched), err(im)
+        assert now < was * 0.6, f"scratches {was:.1f} -> {now:.1f}"
+        named("-repaired")(outs, fin)
+        return f"error on the scratches {was:.1f} -> {now:.1f}"
+    ai("tool-repair-scratches", ["scratch-detector"], ["--tool", "restore-scratches", src / "scratched.png"], "png", extra=repaired)
+
+    # Automatic restoration of a small, scratched, noisy black and white photo.
+    aged = ImageChops.add(scratched.resize((256, 256), Image.LANCZOS), Image.merge("RGB", [Image.effect_noise((256, 256), 14)] * 3), 1, -128)
+    aged.save(src / "aged.jpg", quality=88)
+    plan = subprocess.run([str(CLI), "--plan", src / "aged.jpg"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    try:
+        stages = json.loads(plan.splitlines()[0])["stages"]
+        ok = "Upscale" in " ".join(stages) and "Colorize" not in " ".join(stages)
+        results.append(("tools", "tool-restore-plan", "ok" if ok else "FAIL", ", ".join(stages), 0))
+    except Exception as e:  # noqa: BLE001
+        results.append(("tools", "tool-restore-plan", "FAIL", f"{e}: {plan[:200]}", 0))
+
+    def restored(outs, fin):
+        with Image.open(outs[0]) as im:
+            assert im.width > 256, f"should have been enlarged ({im.size})"
+            bands = im.convert("RGB").split()
+            assert diff(Image.merge("RGB", [bands[0]] * 3), im) < 2, "a black and white photo must stay black and white"
+        named("-restored")(outs, fin)
+        return ""
+    ai("tool-restore-automatic", ["scratch-detector", "scunet", "realesr-general-x4v3", "yunet", "gfpgan"],
+       ["--tool", "restore", src / "aged.jpg"], "jpg", extra=restored)
+
+    # --- Models: a clear message when one is missing; downloads are checked --
+    empty = OUT / "tool-no-models"
+    if empty.exists():
+        shutil.rmtree(empty)
+    empty.mkdir(parents=True)
+    events, secs = run(["--tool", "upscale-4x", src / "small.png", "--out", empty], env={"RCC_MODELS": str(empty / "models")})
+    failed = [e for e in events if e["type"] == "itemFailed"]
+    ok = bool(failed) and ("not installed" in failed[0]["error"] or "AI engine" in failed[0]["error"]) and not list(empty.glob("*.png"))
+    results.append(("tools", "tool-model-missing-says-so", "ok" if ok else "FAIL", failed[0]["error"] if failed else "it did not fail", secs))
+
+    if "u2netp" not in have:
+        results.append(("tools", "tool-model-download-checked", "FAIL" if require else "SKIP", "u2netp model not installed", 0))
+        return
+    # A folder served on this computer stands in for the download site.
+    site = OUT / "tool-download-site"
+    if site.exists():
+        shutil.rmtree(site)
+    site.mkdir(parents=True)
+    good = Path(models["u2netp"]["path"]) if models["u2netp"].get("path") else None
+    if good is None or not good.exists():
+        good = Path(engine["modelsDir"]) / models["u2netp"]["file"]
+    shutil.copy(good, site / models["u2netp"]["file"])
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    handler = functools.partial(Quiet, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env = {**os.environ, "RCC_MODELS_URL": f"http://127.0.0.1:{server.server_address[1]}", "RCC_MODELS": str(site / "installed"),
+           "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+    t0 = time.time()
+    first = subprocess.run([str(CLI), "--models", "install", "u2netp"], capture_output=True, text=True, env=env)
+    arrived = (site / "installed" / models["u2netp"]["file"]).exists()
+    # The same download with one byte changed must be refused and thrown away.
+    data = bytearray((site / models["u2netp"]["file"]).read_bytes())
+    data[len(data) // 2] ^= 0xFF
+    (site / models["u2netp"]["file"]).write_bytes(data)
+    shutil.rmtree(site / "installed")
+    second = subprocess.run([str(CLI), "--models", "install", "u2netp"], capture_output=True, text=True, env=env)
+    kept = (site / "installed" / models["u2netp"]["file"]).exists()
+    server.shutdown()
+    ok = first.returncode == 0 and arrived and second.returncode != 0 and not kept
+    detail = "downloaded and verified; a changed file is refused" if ok else f"good: {first.returncode} {first.stderr.strip()[:120]} / changed: {second.returncode} {second.stderr.strip()[:120]} kept={kept}"
+    results.append(("tools", "tool-model-download-checked", "ok" if ok else "FAIL", detail, time.time() - t0))
 
 
 def want(groups, g):
@@ -379,16 +654,20 @@ def main():
             names = sorted(p.name for p in d.iterdir())
             results.append(("size", f"naming-{style}", "ok" if want_name in names else "FAIL", ", ".join(names), time.time() - t0))
 
+    if want(groups, "tools"):
+        tools_tests()
+
     # Report
     width = max(len(r[1]) for r in results) if results else 10
-    bad = [r for r in results if r[2] != "ok"]
+    bad = [r for r in results if r[2] == "FAIL"]
+    skipped = [r for r in results if r[2] == "SKIP"]
     last = None
     for g, name, status, detail, secs in results:
         if g != last:
             print(f"\n[{g}]")
             last = g
-        print(f"  {'PASS' if status == 'ok' else 'FAIL'}  {name.ljust(width)}  {secs:6.2f}s  {detail}")
-    print(f"\n{len(results) - len(bad)} passed, {len(bad)} failed")
+        print(f"  {'PASS' if status == 'ok' else status}  {name.ljust(width)}  {secs:6.2f}s  {detail}")
+    print(f"\n{len(results) - len(bad) - len(skipped)} passed, {len(bad)} failed" + (f", {len(skipped)} skipped" if skipped else ""))
     sys.exit(1 if bad else 0)
 
 

@@ -1,16 +1,21 @@
 # Builds the Mac version on one of GitHub's Mac computers and tests it there:
-# every conversion, the Finder menu's logic, the installed app, its Finder
-# extension and a real right-click hand-over. The .dmg and screenshots are
+# every conversion, every image tool with the real models, the Finder menu's
+# logic, the installed app, its Finder extension and a real right-click
+# hand-over. The .dmg and screenshots are
 # attached to each run.
 name: Mac
 
 on:
   push:
-    branches: [main, mac-version]
+    branches: [main, mac-version, 'ccr-**']
   workflow_dispatch:
 
 jobs:
+  models:
+    uses: ./.github/workflows/models.yml
+
   mac:
+    needs: models
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -21,7 +26,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: FFmpeg and PDFium for Mac
+      - name: FFmpeg, PDFium and ONNX Runtime for Mac
         run: bash mac/fetch_tools.sh
 
       - name: Build the app
@@ -37,10 +42,28 @@ jobs:
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 scripts/make_testdata.py
 
-      - name: Every conversion
+      - uses: actions/download-artifact@v4
+        with:
+          name: models
+          path: models-out
+
+      - name: Unit tests
+        run: cargo test --release --target aarch64-apple-darwin -p rcc-engine -p rcc-catalog
+
+      - name: Every conversion and image tool
         env:
           RCC_CLI: ${{ github.workspace }}/target/aarch64-apple-darwin/release/rcc-cli
+          RCC_MODELS: ${{ github.workspace }}/models-out
+          RCC_TEST_REQUIRE_MODELS: 1
         run: python3 scripts/run_tests.py
+
+      - name: Image tools on the processor alone
+        env:
+          RCC_CLI: ${{ github.workspace }}/target/aarch64-apple-darwin/release/rcc-cli
+          RCC_MODELS: ${{ github.workspace }}/models-out
+          RCC_TEST_REQUIRE_MODELS: 1
+          RCC_NO_GPU: 1
+        run: python3 scripts/run_tests.py tools
 
       - name: Installed app, Finder extension and right-click hand-over
         if: always()

@@ -1,0 +1,74 @@
+# Builds the Windows version on one of GitHub's Windows computers and tests it
+# there: unit tests, every conversion, every image tool with the real models,
+# the installer, and what a quiet install leaves on the PC.
+name: Windows
+
+on:
+  push:
+    branches: [main, 'ccr-**']
+  workflow_dispatch:
+
+jobs:
+  models:
+    uses: ./.github/workflows/models.yml
+
+  windows:
+    needs: models
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: FFmpeg, PDFium and ONNX Runtime
+        shell: pwsh
+        run: |
+          ./scripts/fetch_tools.ps1
+          ./scripts/fetch_ai_runtime.ps1
+
+      - name: Unit tests
+        run: cargo test --release -p rcc-engine -p rcc-catalog
+
+      - name: Build
+        run: cargo build --release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: models
+          path: models-out
+
+      - name: Test files
+        run: |
+          python -m pip install --quiet pillow
+          python scripts/make_testdata.py
+
+      - name: Every conversion and image tool
+        env:
+          RCC_MODELS: ${{ github.workspace }}\models-out
+          RCC_TEST_REQUIRE_MODELS: 1
+        run: python scripts/run_tests.py image video audio pdf size tools
+
+      - name: Image tools on the processor alone
+        env:
+          RCC_MODELS: ${{ github.workspace }}\models-out
+          RCC_TEST_REQUIRE_MODELS: 1
+          RCC_NO_GPU: 1
+        run: python scripts/run_tests.py tools
+
+      - name: Installer
+        shell: pwsh
+        run: ./scripts/make_installer.ps1 -SkipBuild
+
+      - name: Quiet install, the menu, real menu actions, uninstall
+        shell: pwsh
+        env:
+          RCC_MODELS: ${{ github.workspace }}\models-out
+        run: ./scripts/ci_checks.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RightClick-Convert-windows
+          path: dist/RightClick-Convert-Setup.exe
+          if-no-files-found: warn

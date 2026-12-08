@@ -1,0 +1,34 @@
+# Puts the AI models on the models-v1 release, where the app downloads them
+# from the first time a tool is used. Run by hand: Actions > Publish models >
+# Run workflow. The files are built from their pinned sources and checked
+# against models/manifest.json first, so what is published is exactly what
+# the app expects.
+name: Publish models
+
+on:
+  workflow_dispatch:
+
+jobs:
+  models:
+    uses: ./.github/workflows/models.yml
+
+  publish:
+    needs: models
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: models
+          path: models-out
+
+      - name: Publish as the models-v1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd models-out && sha256sum -c SHA256SUMS)
+          gh release view models-v1 > /dev/null 2>&1 || gh release create models-v1 --target "$GITHUB_SHA" --title "AI models (v1)" --latest=false \
+            --notes "Model files for RightClick Convert's image tools. The app downloads them the first time a tool is used and checks each one against the SHA-256 in models/manifest.json. Sources and licences: docs/LICENSING.md."
+          gh release upload models-v1 models-out/*.onnx models-out/SHA256SUMS --clobber

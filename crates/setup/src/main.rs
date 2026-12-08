@@ -36,7 +36,7 @@ fn release_old_copy(dir: &Path) {
     let path = dir.join("rightclick-convert.exe").to_string_lossy().replace('\'', "''");
     let script = format!(
         "Get-Process rightclick-convert -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{path}' }} | Stop-Process -Force; \
-         Get-AppxPackage -Name 'RightClickConvert.Menu' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"
+         Get-AppxPackage -Name 'RightClickConvert.*' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"
     );
     let _ = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])

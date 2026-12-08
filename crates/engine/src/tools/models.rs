@@ -86,7 +86,15 @@ pub fn models_dir() -> PathBuf {
 /// Models that came with the app (the complete offline package): a `models`
 /// folder next to the program. Read-only; never downloaded into or deleted.
 pub fn bundled_dir() -> PathBuf {
-    crate::util::tools_dir().join("models")
+    let dir = crate::util::tools_dir();
+    // In a Mac app the program is in Contents/MacOS and data belongs in
+    // Contents/Resources.
+    if cfg!(target_os = "macos") {
+        if let Some(resources) = dir.parent().map(|c| c.join("Resources").join("models")).filter(|p| p.is_dir()) {
+            return resources;
+        }
+    }
+    dir.join("models")
 }
 
 /// The file of an installed model, wherever it is.

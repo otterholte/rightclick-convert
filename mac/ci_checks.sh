@@ -66,6 +66,26 @@ before=$(ls "$E2E" | wc -l)
 open "$(link --quick compress -- "$E2E/clip.mp4")"
 wait_for 120 sh -c "[ \$(ls '$E2E' | wc -l) -gt $before ]" && pass "Compress video from the menu link: $(ls "$E2E" | grep -v '^clip.mp4$' | grep -i mp4)" || fail "Compress video: $(ls "$E2E")"
 
+echo "== Image tools from the menu link"
+# The app looks for models in its own folder in the user's Library; the build
+# server puts the ones it built there, so nothing is downloaded.
+if [ -d "$ROOT/models-out" ]; then
+  mkdir -p "$HOME/Library/Application Support/RightClick Convert/models"
+  cp "$ROOT"/models-out/*.onnx "$HOME/Library/Application Support/RightClick Convert/models/"
+fi
+cp "$ROOT/scripts/fixtures/portrait.jpg" "$E2E/Portrait.jpg"
+open "$(link --quick resize-50 -- "$E2E/Portrait.jpg")"
+wait_for 60 test -f "$E2E/Portrait-resized.jpg" && pass "Resize to half size from the menu link" || fail "Resize: $(ls "$E2E")"
+open "$(link --quick strip-metadata -- "$E2E/Portrait.jpg")"
+wait_for 60 test -f "$E2E/Portrait-no-metadata.jpg" && pass "Remove Metadata from the menu link" || fail "Remove Metadata: $(ls "$E2E")"
+if [ -d "$ROOT/models-out" ]; then
+  open "$(link --quick remove-bg -- "$E2E/Portrait.jpg")"
+  sleep 2; shot toast-tool
+  wait_for 240 test -f "$E2E/Portrait-no-background.png" && pass "Remove Background from the menu link (AI engine loaded from inside the app)" || fail "Remove Background: $(ls "$E2E")"
+  open "$(link --quick restore-faces -- "$E2E/Portrait.jpg")"
+  wait_for 240 test -f "$E2E/Portrait-faces-enhanced.jpg" && pass "Enhance Faces from the menu link" || fail "Enhance Faces: $(ls "$E2E")"
+fi
+
 open "$(link --quick jpg -- "$E2E/Beach Trip & Co (PNG).png")"
 wait_for 60 test -f "$E2E/Beach Trip & Co (JPG).jpg" && pass "converting a converted file swaps the tag: Beach Trip & Co (JPG).jpg" || fail "tag swap: $(ls "$E2E")"
 sleep 3; shot toast-last
@@ -80,6 +100,12 @@ sleep 8
 shot app-window
 osascript -e 'tell application "System Events" to get name of every window of (first process whose name is "rightclick-convert")' 2>/dev/null \
   && pass "the app window opened" || echo "  (could not list windows; see the screenshot)"
+pkill -x rightclick-convert 2>/dev/null
+sleep 2
+open "$(link --open --tool upscale -- "$E2E/Portrait.jpg")"
+sleep 8
+shot app-image-tools
+pgrep -x rightclick-convert > /dev/null && pass "Custom Resolution opened the app window" || fail "Custom Resolution did not open the app"
 pkill -x rightclick-convert 2>/dev/null
 
 echo

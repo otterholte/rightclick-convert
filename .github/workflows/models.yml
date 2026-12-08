@@ -1,0 +1,46 @@
+# Builds the AI models from their pinned sources (official weights, checked by
+# SHA-256) and checks every file against models/manifest.json. The other
+# workflows use the result for their tests, and "Publish models" puts it on
+# the models-v1 release, which is where the app downloads the files from.
+name: Models
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # The export is repeatable byte for byte, so the files only need
+      # building again when the scripts or the manifest change.
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: models/out
+          key: models-${{ hashFiles('models/manifest.json', 'models/export/**') }}
+
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.13'
+
+      - name: Export and check
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --quiet -r models/export/requirements.txt
+          python models/export/build.py --out models/out
+
+      - name: Checksums
+        working-directory: models/out
+        run: sha256sum -c SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: models/out/
+          retention-days: 7
+          compression-level: 0

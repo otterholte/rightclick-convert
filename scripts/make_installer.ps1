@@ -15,16 +15,21 @@ $files = @(
   'target\release\rcc_shell.dll',
   'vendor\ffmpeg.exe',
   'vendor\pdfium.dll',
+  'vendor\onnxruntime.dll',
   'LICENSE',
   'licenses\THIRD-PARTY-NOTICES.txt'
 )
-foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f (for onnxruntime.dll run scripts\fetch_ai_runtime.ps1)" } }
 
 # Stage in TEMP (short path, no spaces), zip, hand the zip to the setup crate.
 $stage = Join-Path ([IO.Path]::GetTempPath()) 'rcc-pkg'
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $files -Destination $stage
+# The small model every face tool needs comes with the app; the large ones
+# are downloaded the first time a tool is used.
+New-Item -ItemType Directory -Force (Join-Path $stage 'models') | Out-Null
+Copy-Item 'models\bundled\*.onnx' -Destination (Join-Path $stage 'models')
 $zip = Join-Path $root 'crates\setup\payload\payload.zip'
 New-Item -ItemType Directory -Force (Split-Path $zip) | Out-Null
 Remove-Item $zip -ErrorAction SilentlyContinue

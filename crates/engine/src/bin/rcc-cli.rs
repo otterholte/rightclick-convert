@@ -72,7 +72,17 @@ fn main() {
             "--download" => download = true,
             "--plan" => plan_only = true,
             "--engine-info" => {
-                println!("{}", serde_json::to_string(&rcc_engine::tools::engine_info()).unwrap());
+                // Unlike the app, this also tries the graphics backend for real.
+                let mut info = serde_json::to_value(rcc_engine::tools::engine_info()).unwrap();
+                match rcc_engine::tools::runtime::probe_gpu() {
+                    Some(Ok(())) => info["gpuWorks"] = true.into(),
+                    Some(Err(e)) => {
+                        info["gpuWorks"] = false.into();
+                        info["gpuProblem"] = e.into();
+                    }
+                    None => {}
+                }
+                println!("{info}");
                 return;
             }
             "--models" => {
@@ -132,6 +142,10 @@ fn main() {
         }
     }
     let cancel = AtomicBool::new(false);
+    // `--plan` on its own asks about Automatic Restoration.
+    if plan_only && opts.tool.is_none() {
+        opts.tool = ToolOptions::from_action("restore");
+    }
     if let Some(t) = opts.tool.clone() {
         if plan_only {
             for f in &files {

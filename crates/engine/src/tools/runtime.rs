@@ -96,6 +96,19 @@ pub fn gpu_backend() -> Option<&'static str> {
     }
 }
 
+/// Try the graphics backend for real, by loading the small face detector
+/// on it. `None` when there is no backend to try or no model to try it
+/// with; otherwise whether it worked, and why not.
+pub fn probe_gpu() -> Option<std::result::Result<(), String>> {
+    gpu_backend()?;
+    let path = models::model("yunet").ok().and_then(models::installed_path)?;
+    Some(match std::panic::catch_unwind(|| build(&path, Device::Gpu, None)) {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(e)) => Err(format!("{e:#}")),
+        Err(_) => Err("The graphics driver crashed while starting".into()),
+    })
+}
+
 /// Memory installed in this computer, in megabytes.
 pub fn system_memory_mb() -> u64 {
     #[cfg(windows)]
@@ -166,7 +179,11 @@ fn build(path: &PathBuf, device: Device, fixed: Option<(usize, usize)>) -> Resul
             if cfg!(windows) {
                 // DirectML's own requirements.
                 b = b.with_memory_pattern(false).map_err(e)?.with_parallel_execution(false).map_err(e)?;
-                let dml = ort::ep::DirectML::default().build().error_on_failure();
+                // On a laptop with two graphics cards, the stronger one.
+                let dml = ort::ep::DirectML::default()
+                    .with_performance_preference(ort::ep::directml::PerformancePreference::HighPerformance)
+                    .build()
+                    .error_on_failure();
                 b = b.with_execution_providers([dml]).map_err(e)?;
             } else if cfg!(target_os = "macos") {
                 use ort::ep::coreml::{ComputeUnits, ModelFormat};

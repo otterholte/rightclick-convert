@@ -13,11 +13,22 @@ struct ExtInfo: Decodable {
     let compress: Bool
 }
 
+/// One of the image tools. Tools that share a `group` sit in one submenu;
+/// tools that need a choice first (`opensApp`) open the app window.
+struct Tool: Decodable, Equatable {
+    let id: String
+    let label: String
+    let group: String?
+    let opensApp: Bool
+}
+
 /// `menu.json`, written at build time by `rcc-cli --menu-catalog`, so the Mac
 /// menu offers exactly what the converter can do.
 struct Catalog: Decodable {
     let exts: [String: ExtInfo]
     let kinds: [String: [Target]]
+    let tools: [Tool]?
+    let toolExts: [String]?
 
     static func load(from url: URL) -> Catalog? {
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -76,7 +87,35 @@ enum MenuPlan {
                 .item(title: "To a specific size\u{2026}", args: ["--open", "--target-size"]),
             ]))
         }
+
+        // Image tools work on pictures only, so a mixed selection gets none.
+        let toolExts = Set(catalog.toolExts ?? [])
+        if let tools = catalog.tools, !tools.isEmpty, exts.allSatisfy(toolExts.contains) {
+            entries.append(.submenu(title: "Image Tools", icon: "tools", entries: toolEntries(tools)))
+        }
         return entries
+    }
+
+    /// The tools in the catalog's order: a submenu for each group, the rest
+    /// directly in the menu.
+    static func toolEntries(_ tools: [Tool]) -> [Entry] {
+        var entries: [Entry] = []
+        var done: Set<String> = []
+        for tool in tools {
+            guard let group = tool.group else {
+                entries.append(toolItem(tool))
+                continue
+            }
+            if done.insert(group).inserted {
+                let members = tools.filter { $0.group == group }
+                entries.append(.submenu(title: group, icon: "", entries: members.map(toolItem)))
+            }
+        }
+        return entries
+    }
+
+    static func toolItem(_ tool: Tool) -> Entry {
+        .item(title: tool.label, args: tool.opensApp ? ["--open", "--tool", tool.id] : ["--quick", tool.id])
     }
 
     static func combineLabel(_ kind: String) -> String? {

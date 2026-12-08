@@ -1,7 +1,7 @@
 #!/bin/bash
-# Puts the Mac builds of FFmpeg and PDFium into vendor/ (both as universal
-# binaries, for Apple Silicon and Intel Macs) and checks FFmpeg has every
-# encoder RightClick Convert uses.
+# Puts the Mac builds of FFmpeg, PDFium and ONNX Runtime into vendor/ (all as
+# universal binaries, for Apple Silicon and Intel Macs) and checks FFmpeg has
+# every encoder RightClick Convert uses.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 V="$ROOT/vendor"
@@ -29,8 +29,20 @@ get "https://github.com/bblanchon/pdfium-binaries/releases/latest/download/pdfiu
 mkdir -p "$TMP/pdfium" && tar -xzf "$TMP/pdfium.tgz" -C "$TMP/pdfium"
 cp "$TMP/pdfium/lib/libpdfium.dylib" "$V/libpdfium.dylib"
 
+# ONNX Runtime runs the AI image tools. Microsoft's own build, pinned by
+# version and SHA-256. 1.23.2 is the last release with a universal build
+# (later ones are Apple Silicon only, which would leave Intel Macs out).
+ORT_VERSION=1.23.2
+ORT_SHA256=49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809
+get "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-osx-universal2-$ORT_VERSION.tgz" "$TMP/ort.tgz"
+echo "$ORT_SHA256  $TMP/ort.tgz" | shasum -a 256 -c -
+mkdir -p "$TMP/ort" && tar -xzf "$TMP/ort.tgz" -C "$TMP/ort" --strip-components=1
+cp "$TMP/ort/lib/libonnxruntime.$ORT_VERSION.dylib" "$V/libonnxruntime.dylib"
+cp "$TMP/ort/LICENSE" "$V/onnxruntime-LICENSE.txt"
+cp "$TMP/ort/ThirdPartyNotices.txt" "$V/onnxruntime-ThirdPartyNotices.txt"
+
 "$V/ffmpeg" -hide_banner -version | head -1
-lipo -info "$V/ffmpeg" "$V/libpdfium.dylib"
+lipo -info "$V/ffmpeg" "$V/libpdfium.dylib" "$V/libonnxruntime.dylib"
 missing=0
 for enc in libx264 libmp3lame libopus libvorbis libwebp libvpx-vp9 libaom-av1 aac flac gif png; do
   if ! "$V/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -qw -- "$enc"; then

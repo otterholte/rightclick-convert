@@ -32,14 +32,14 @@ struct Tests {
         let noDirs: (String) -> Bool = { _ in false }
 
         let one = MenuPlan.build(paths: ["/x/IMG_0001.HEIC"], isDirectory: noDirs, catalog: catalog)
-        check(titles(one) == ["Convert >"], "HEIC photo: just Convert (HEIC can't be compressed as HEIC)")
+        check(titles(one) == ["Convert >", "Image Tools >"], "HEIC photo: Convert and Image Tools (HEIC can't be compressed as HEIC)")
         let heicTargets = titles(submenu(one, "Convert"))
         check(heicTargets.first == "JPG", "HEIC: JPG comes first")
         check(heicTargets.last == "More options\u{2026}", "HEIC: ends with More options")
         check(!heicTargets.contains("Combine into one PDF"), "one file: no Combine")
 
         let jpgs = MenuPlan.build(paths: ["/x/a.jpg", "/x/b.jpg"], isDirectory: noDirs, catalog: catalog)
-        check(titles(jpgs) == ["Convert >", "Compress >"], "two JPGs: Convert and Compress, both at the top")
+        check(titles(jpgs) == ["Convert >", "Compress >", "Image Tools >"], "two JPGs: Convert, Compress and Image Tools, all at the top")
         let jpgTargets = titles(submenu(jpgs, "Convert"))
         check(!jpgTargets.contains("JPG"), "JPG is not offered for JPGs")
         check(jpgTargets.contains("Combine into one PDF"), "two images: Combine into one PDF")
@@ -62,6 +62,21 @@ struct Tests {
 
         let folder = MenuPlan.build(paths: ["/x/Photos"], isDirectory: { _ in true }, catalog: catalog)
         check(titles(folder) == ["RightClick Convert\u{2026}"], "a folder: open it in the app")
+
+        let tools = submenu(jpgs, "Image Tools")
+        check(titles(tools) == ["Resize Image >", "AI Upscale >", "Remove Background", "Restore Photo >", "Remove Metadata"], "Image Tools: the five tools, grouped")
+        let upscale = submenu(tools, "AI Upscale")
+        check(Array(titles(upscale).prefix(3)) == ["2\u{00d7} Fast", "4\u{00d7} Standard", "4\u{00d7} High Quality"], "AI Upscale: 2x Fast, 4x Standard, 4x High Quality")
+        check(upscale.contains(.item(title: "4\u{00d7} Standard", args: ["--quick", "upscale-4x"])), "4x Standard runs straight away")
+        check(upscale.last == .item(title: "Custom Resolution\u{2026}", args: ["--open", "--tool", "upscale"]), "Custom Resolution opens the app on that tool")
+        let restore = titles(submenu(tools, "Restore Photo"))
+        check(restore.first == "Automatic Restoration", "Restore Photo starts with Automatic Restoration")
+        check(mixed.count == 2, "photo + video: no Image Tools")
+        check(titles(video) == ["Convert >", "Compress >"], "a video: no Image Tools")
+        check(titles(pdf).contains("Image Tools >") == false, "a PDF: no Image Tools")
+
+        let toolLink = MenuPlan.link(args: ["--open", "--tool", "upscale"], paths: ["/x/a.jpg"])!.absoluteString
+        check(toolLink == "rightclickconvert://run?a=--open&a=--tool&a=upscale&a=--&a=/x/a.jpg", "link for a tool that opens the app")
 
         let link = MenuPlan.link(args: ["--quick", "jpg"], paths: ["/Users/me/Trip & Co/a+b=c.heic"])!.absoluteString
         check(link == "rightclickconvert://run?a=--quick&a=jpg&a=--&a=/Users/me/Trip%20%26%20Co/a%2Bb%3Dc.heic", "link keeps odd file names intact")

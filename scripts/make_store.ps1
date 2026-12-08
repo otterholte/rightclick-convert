@@ -17,17 +17,21 @@ $files = @(
   'target\release\rcc_shell.dll',
   'vendor\ffmpeg.exe',
   'vendor\pdfium.dll',
+  'vendor\onnxruntime.dll',
   'crates\app\icons\icon.ico',
   'crates\app\icons\compress.ico',
+  'crates\app\icons\tools.ico',
   'LICENSE',
   'licenses\THIRD-PARTY-NOTICES.txt'
 )
-foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing $f (for onnxruntime.dll run scripts\fetch_ai_runtime.ps1)" } }
 
 $layout = Join-Path $root 'dist\store\layout'
 Remove-Item $layout -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Join-Path $layout 'Assets') | Out-Null
 Copy-Item $files -Destination $layout
+New-Item -ItemType Directory -Force (Join-Path $layout 'models') | Out-Null
+Copy-Item 'models\bundled\*.onnx' -Destination (Join-Path $layout 'models')
 # Tells the app and the menu library they are the Store copy (Windows adds the menu itself).
 Set-Content -Path (Join-Path $layout 'store.mode') -Value 'Microsoft Store package' -Encoding ascii
 

@@ -1,5 +1,5 @@
-// The Finder side of RightClick Convert: adds "Convert ›" and "Compress ›" to
-// the right-click menu. A click opens a rightclickconvert:// link, which the
+// The Finder side of RightClick Convert: adds "Convert ›", "Compress ›" and
+// "Image Tools ›" to the right-click menu. A click opens a rightclickconvert:// link, which the
 // app (outside the extension's sandbox) turns into the actual conversion.
 import Cocoa
 import FinderSync
@@ -46,7 +46,9 @@ class FinderSync: FIFinderSync {
             menu.addItem(item)
         case let .submenu(title, icon, entries):
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.image = Bundle.main.image(forResource: icon)
+            if !icon.isEmpty {
+                item.image = Bundle.main.image(forResource: icon)
+            }
             let sub = NSMenu(title: title)
             for e in entries {
                 add(e, to: sub)
