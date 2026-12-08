@@ -678,6 +678,28 @@ struct QuickState {
     download: Mutex<Option<serde_json::Value>>,
     /// The answer to "download these models?".
     consent: (Mutex<Option<bool>>, std::sync::Condvar),
+    /// A warning that this job will take a while ("This may take about 6 minutes").
+    hint: Mutex<Option<String>>,
+}
+
+/// What to tell someone about to wait `seconds`: nothing for a short job.
+fn wait_hint(seconds: f64) -> Option<String> {
+    if seconds < 45.0 {
+        return None;
+    }
+    let minutes = (seconds / 60.0).ceil() as u64;
+    Some(if minutes <= 2 {
+        "This may take a couple of minutes".to_string()
+    } else if minutes < 60 {
+        format!("Large picture: this may take about {minutes} minutes")
+    } else {
+        let half_hours = (minutes as f64 / 30.0).round() as u64;
+        match half_hours {
+            0..=2 => "Very large picture: this may take about an hour".to_string(),
+            n if n % 2 == 0 => format!("Very large picture: this may take about {} hours", n / 2),
+            n => format!("Very large picture: this may take about {}.5 hours", n / 2),
+        }
+    })
 }
 
 /// What the toast says for each tool.
@@ -766,6 +788,7 @@ fn quick_state(state: tauri::State<Arc<QuickState>>) -> serde_json::Value {
         "events": *state.events.lock().unwrap(),
         "summary": *state.summary.lock().unwrap(),
         "download": *state.download.lock().unwrap(),
+        "hint": *state.hint.lock().unwrap(),
     })
 }
 
@@ -859,6 +882,7 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
         app: Mutex::new(None),
         download: Mutex::new(None),
         consent: (Mutex::new(None), std::sync::Condvar::new()),
+        hint: Mutex::new(None),
     });
 
     // Start converting immediately; the toast catches up when it has drawn.
@@ -872,6 +896,16 @@ fn run_quick(action: String, files: Vec<PathBuf>) {
             Ok(false) => Some(Summary { cancelled: true, ..Default::default() }),
             Err(e) => Some(Summary { failed: files.len(), first_error: Some(e), ..Default::default() }),
         };
+        // 4x High Quality on a big picture can take minutes: say so first.
+        if stopped.is_none() {
+            let hint = opts.tool.as_ref().and_then(|t| rcc_engine::tools::upscale::seedvr_seconds(t, &files)).and_then(wait_hint);
+            if let Some(h) = hint {
+                *st.hint.lock().unwrap() = Some(h.clone());
+                if let Some(app) = st.app.lock().unwrap().as_ref() {
+                    let _ = app.emit("quick-hint", h);
+                }
+            }
+        }
         if let Some(summary) = stopped {
             let event = Event::Finished(summary.clone());
             st.events.lock().unwrap().push(event.clone());

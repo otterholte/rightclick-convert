@@ -8,6 +8,7 @@ const CIRC = 103.67;
 let info = { verb: "convert", target: null, total: 0, names: [] };
 let lastNote = "";          // what a tool said about the last picture
 let downloading = null;     // the model download this job is waiting on
+let hint = null;            // "This may take about 6 minutes", for a long job
 const settled = new Set();
 const fractions = new Map();
 let finished = false;
@@ -28,7 +29,10 @@ function runningText() {
   else if (info.verb === "combine") title = `Combining ${files(n)}`;
   else title = one ? `Converting to ${info.target}` : `Converting ${files(n)} to ${info.target}`;
   $("title").textContent = title + "…";
-  $("sub").textContent = one ? info.names[0] || "" : `${settled.size} of ${n} done`;
+  const sub = $("sub");
+  sub.classList.toggle("one", !hint);
+  if (hint) sub.textContent = one ? `${info.names[0] || ""}. ${hint}.` : `${settled.size} of ${n} done. ${hint}.`;
+  else sub.textContent = one ? info.names[0] || "" : `${settled.size} of ${n} done`;
 }
 function progress() {
   if (finished || downloading) return;
@@ -148,6 +152,7 @@ function download(d) {
   }
 }
 B.onQuickDownload?.(download);
+B.onQuickHint?.((h) => { hint = h; if (!finished && !downloading) runningText(); });
 
 $("close").onclick = () => B.quickClose();
 $("card").addEventListener("mouseenter", () => clearTimeout(closeTimer));
@@ -161,6 +166,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   const snap = await B.quickState();
   if (snap) {
     info = snap.info;
+    hint = snap.hint || null;
     runningText();
     download(snap.download);
     for (const e of snap.events) handle(e);

@@ -11,7 +11,7 @@ const Tools = (() => {
   ];
   const UPSCALE_MODELS = [
     { id: "fast", label: "Standard", hint: "Quick, and right for most photos." },
-    { id: "quality", label: "High", hint: "High Quality: more detail, about 8 times slower." },
+    { id: "quality", label: "High", hint: "High Quality: the most natural detail and texture (SeedVR2, on the graphics card). Large pictures can take several minutes." },
     { id: "artwork", label: "Artwork", hint: "For drawings, anime and digital art." },
     { id: "lanczos", label: "No AI", hint: "Plain smooth enlargement. Instant, adds no detail." },
   ];
