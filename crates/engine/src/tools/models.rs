@@ -31,6 +31,14 @@ pub struct Model {
     pub sha256: String,
     pub license: String,
     pub source: String,
+    /// A zip of program files rather than one model file: it is unpacked
+    /// into a folder named after it, and only that folder is kept.
+    #[serde(default)]
+    pub unpack: bool,
+    /// Only on this system (`std::env::consts::OS`, e.g. "windows"); left
+    /// out of the add-on everywhere else.
+    #[serde(default)]
+    pub os: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -41,10 +49,21 @@ pub struct Manifest {
     pub models: Vec<Model>,
 }
 
-pub fn manifest() -> &'static Manifest {
+fn full_manifest() -> &'static Manifest {
     static M: OnceLock<Manifest> = OnceLock::new();
     M.get_or_init(|| {
         serde_json::from_str(include_str!("../../../../models/manifest.json")).expect("models/manifest.json is valid")
+    })
+}
+
+/// The models this computer can use: everything in the manifest except
+/// what is made for another system.
+pub fn manifest() -> &'static Manifest {
+    static M: OnceLock<Manifest> = OnceLock::new();
+    M.get_or_init(|| {
+        let mut m = full_manifest().clone();
+        m.models.retain(|x| x.os.as_deref().map(|os| os == std::env::consts::OS).unwrap_or(true));
+        m
     })
 }
 
@@ -94,17 +113,35 @@ pub fn bundled_dir() -> PathBuf {
     dir.join("models")
 }
 
-/// The file of an installed model, wherever it is.
+/// The folder an unpacked zip goes into: its name without `.zip`.
+fn unpacked_name(m: &Model) -> &str {
+    m.file.strip_suffix(".zip").unwrap_or(&m.file)
+}
+
+/// Written into an unpacked folder once every file is out, so a folder
+/// left half-unpacked is never used.
+const UNPACKED_MARK: &str = ".unpacked-sha256";
+
+/// The model (or unpacked folder) in `dir`, when it is complete.
+fn present_in(dir: &Path, m: &Model) -> Option<PathBuf> {
+    if m.unpack {
+        let folder = dir.join(unpacked_name(m));
+        let mark = std::fs::read_to_string(folder.join(UNPACKED_MARK)).ok()?;
+        return (mark.trim() == m.sha256).then_some(folder);
+    }
+    let p = dir.join(&m.file);
+    std::fs::metadata(&p).map(|md| md.len() == m.bytes).unwrap_or(false).then_some(p)
+}
+
+/// The file of an installed model (the folder, for an unpacked zip),
+/// wherever it is.
 pub fn installed_path(m: &Model) -> Option<PathBuf> {
-    [bundled_dir(), models_dir()]
-        .into_iter()
-        .map(|d| d.join(&m.file))
-        .find(|p| std::fs::metadata(p).map(|md| md.len() == m.bytes).unwrap_or(false))
+    [bundled_dir(), models_dir()].into_iter().find_map(|d| present_in(&d, m))
 }
 
 /// Came with the app, so it is never downloaded or removed.
 pub fn is_bundled(m: &Model) -> bool {
-    std::fs::metadata(bundled_dir().join(&m.file)).map(|md| md.len() == m.bytes).unwrap_or(false)
+    present_in(&bundled_dir(), m).is_some()
 }
 
 pub fn is_installed(id: &str) -> bool {
@@ -166,8 +203,14 @@ pub fn status() -> Vec<Status> {
 
 pub fn remove(id: &str) -> Result<()> {
     let m = model(id)?;
+    if m.unpack {
+        let folder = models_dir().join(unpacked_name(m));
+        if folder.exists() {
+            std::fs::remove_dir_all(&folder).with_context(|| format!("Could not remove {}", m.name))?;
+        }
+    }
     let path = models_dir().join(&m.file);
-    if path.exists() {
+    if path.is_file() {
         std::fs::remove_file(&path).with_context(|| format!("Could not remove {}", m.name))?;
     }
     let _ = std::fs::remove_file(part_path(m));
@@ -213,7 +256,7 @@ pub fn download(m: &Model, cancel: &AtomicBool, progress: &(dyn Fn(u64) + Sync))
     }
     let dir = models_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("Could not create {}", dir.display()))?;
-    let dest = dir.join(&m.file);
+    let dest = if m.unpack { dir.join(unpacked_name(m)) } else { dir.join(&m.file) };
     let part = part_path(m);
     let mut have = std::fs::metadata(&part).map(|md| md.len()).unwrap_or(0);
     if have > m.bytes {
@@ -269,9 +312,39 @@ fn verify_and_install(m: &Model, part: &Path, dest: &Path) -> Result<PathBuf> {
         let _ = std::fs::remove_file(part);
         bail!("The downloaded {} file did not pass its checksum and was discarded", m.name);
     }
+    if m.unpack {
+        unpack(m, part, dest)?;
+        let _ = std::fs::remove_file(part);
+        return Ok(dest.to_path_buf());
+    }
     let _ = std::fs::remove_file(dest);
     std::fs::rename(part, dest).with_context(|| format!("Could not save {}", dest.display()))?;
     Ok(dest.to_path_buf())
+}
+
+/// Unpack a checked zip into `dest`, replacing whatever was there. The
+/// mark that makes it count as installed goes in last.
+fn unpack(m: &Model, zip_path: &Path, dest: &Path) -> Result<()> {
+    let _ = std::fs::remove_dir_all(dest);
+    std::fs::create_dir_all(dest).with_context(|| format!("Could not create {}", dest.display()))?;
+    let file = std::fs::File::open(zip_path)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| anyhow!("{} is not a readable zip: {e}", m.name))?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        // Only plain files at safe places inside `dest`; folders are made as needed.
+        let Some(rel) = entry.enclosed_name() else { continue };
+        if entry.is_dir() {
+            continue;
+        }
+        let out = dest.join(rel);
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut f = std::fs::File::create(&out).with_context(|| format!("Could not write {}", out.display()))?;
+        std::io::copy(&mut entry, &mut f).with_context(|| format!("Could not write {}", out.display()))?;
+    }
+    std::fs::write(dest.join(UNPACKED_MARK), &m.sha256)?;
+    Ok(())
 }
 
 /// Install models from a folder of files (the offline package, or files
@@ -287,7 +360,8 @@ pub fn import_folder(folder: &Path) -> Result<Vec<String>> {
         }
         let part = part_path(m);
         std::fs::copy(&src, &part).with_context(|| format!("Could not copy {}", src.display()))?;
-        verify_and_install(m, &part, &dir.join(&m.file))?;
+        let dest = if m.unpack { dir.join(unpacked_name(m)) } else { dir.join(&m.file) };
+        verify_and_install(m, &part, &dest)?;
         added.push(m.name.clone());
     }
     Ok(added)
@@ -307,9 +381,52 @@ mod tests {
             assert_eq!(model.sha256.len(), 64, "{}", model.id);
             assert!(model.sha256.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
             assert!(model.bytes > 1000);
-            assert!(model.file.ends_with(".onnx") && !model.file.contains(['/', '\\']));
+            let kind_ok = if model.unpack {
+                model.file.ends_with(".zip")
+            } else {
+                [".onnx", ".gguf", ".safetensors"].iter().any(|e| model.file.ends_with(e))
+            };
+            assert!(kind_ok && !model.file.contains(['/', '\\']), "{}", model.file);
             assert!(model.download_url().starts_with("https://"));
             assert!(["MIT", "BSD-3-Clause", "Apache-2.0"].contains(&model.license.as_str()), "{}", model.license);
         }
+    }
+
+    #[test]
+    fn unpacks_a_zip_and_marks_it_last() {
+        let dir = std::env::temp_dir().join(format!("rcc-unpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("engine.zip");
+        {
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            w.start_file("tool.exe", o).unwrap();
+            w.write_all(b"hello").unwrap();
+            w.start_file("../escape.txt", o).unwrap();
+            w.write_all(b"no").unwrap();
+            w.finish().unwrap();
+        }
+        let m = Model {
+            id: "e".into(),
+            name: "Engine".into(),
+            purpose: String::new(),
+            file: "engine.zip".into(),
+            url: None,
+            bytes: std::fs::metadata(&zip_path).unwrap().len(),
+            sha256: sha256_file(&zip_path).unwrap(),
+            license: "MIT".into(),
+            source: String::new(),
+            unpack: true,
+            os: None,
+        };
+        assert!(present_in(&dir, &m).is_none());
+        let dest = dir.join(unpacked_name(&m));
+        verify_and_install(&m, &zip_path, &dest).unwrap();
+        assert_eq!(present_in(&dir, &m), Some(dest.clone()));
+        assert_eq!(std::fs::read(dest.join("tool.exe")).unwrap(), b"hello");
+        assert!(!dir.join("escape.txt").exists());
+        assert!(!zip_path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
