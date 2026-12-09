@@ -47,7 +47,9 @@ const VAE_TILE: u32 = 512;
 /// per output megapixel, measured on an RTX 3060 Laptop GPU. For the "this
 /// may take a while" warning and the progress ring.
 const LOAD_SECONDS: f64 = 2.0;
-const SECONDS_PER_MP: f64 = 32.0;
+/// Measured 2026-12-08 (Vulkan, one region): 18.5 s for 1600 x 1128, about
+/// 9 s per megapixel after loading; a little more here for a hot laptop.
+const SECONDS_PER_MP: f64 = 11.0;
 
 /// This build can use SeedVR2 at all.
 pub fn supported() -> bool {
@@ -211,6 +213,12 @@ fn starts(size: u32, piece: u32) -> Vec<u32> {
 /// The tiles for an output of `nw` x `nh`, in output pixels only; see
 /// `tiles` for the input side. Tiles of at most `side` x `side`.
 fn plan(nw: u32, nh: u32, side: u32) -> Vec<(u32, u32, u32, u32)> {
+    // What fills the card is the area, not the length of a side: a picture
+    // that fits goes in whole, rather than as two overlapping halves (which
+    // took a 1600 x 1128 result from 18 to 25 s).
+    if nw as u64 * nh as u64 <= side as u64 * side as u64 && nw.max(nh) <= side * 4 / 3 {
+        return vec![(0, 0, nw, nh)];
+    }
     let tw = piece(nw, side);
     let th = piece(nh, side);
     let mut out = Vec::new();
@@ -581,6 +589,9 @@ mod tests {
             assert!(seen.iter().all(|s| *s), "{w}x{h} -> {nw}x{nh}");
         }
         assert_eq!(tiles(150, 150, 600, 600, 640).len(), 1);
+        // Wider than a tile but no bigger in area: one region, not two.
+        assert_eq!(plan(1600, 1128, 1536).len(), 1);
+        assert_eq!(plan(2100, 900, 1536).len(), 2);
         assert_eq!(tiles(256, 256, 1024, 1024, 640).len(), 4);
         // Shared out evenly rather than two whole regions overlapping.
         let p = plan(2560, 1664, 1536);
