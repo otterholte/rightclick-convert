@@ -62,7 +62,8 @@ jobs:
           lipo out/sd-cli -verify_arch arm64 x86_64
           echo "Libraries it needs (system ones only):"
           otool -L out/sd-cli
-          if otool -L out/sd-cli | tail -n +2 | grep -v -E '^\s+(/usr/lib/|/System/Library/)'; then
+          # Library lines are indented; the "(architecture ...)" headings are not.
+          if otool -L out/sd-cli | grep -E '^\s' | grep -v -E '^\s+(/usr/lib/|/System/Library/)'; then
             echo "sd-cli needs a library a Mac does not have" >&2; exit 1
           fi
           echo "Oldest macOS:"
