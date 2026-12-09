@@ -80,6 +80,20 @@
       "gpu": true
     },
     {
+      "id": "seedvr2-engine-mac",
+      "name": "stable-diffusion.cpp (Mac)",
+      "use": "Runs SeedVR2 on a Mac: Apple silicon graphics, or an Intel Mac's processor",
+      "file": "sd-682da3a-macos-universal.zip",
+      "url": "https://github.com/otterholte/rightclick-convert/releases/download/models-v1/sd-682da3a-macos-universal.zip",
+      "bytes": 45184390,
+      "sha256": "a0002db1a784657419412c2fb192394ba4977434e930d57d8dc94291396dfc23",
+      "license": "MIT",
+      "source": "https://github.com/leejet/stable-diffusion.cpp (built by .github/workflows/seedvr-engine-mac.yml)",
+      "unpack": true,
+      "os": "macos",
+      "gpu": true
+    },
+    {
       "id": "seedvr2-3b",
       "name": "SeedVR2 3B (Q4_K)",
       "use": "Upscale (Best)",
@@ -89,7 +103,6 @@
       "sha256": "e0fe9861eef8b3b763020374bab932309da30ee89a82cf2221a4781bd3b546d7",
       "license": "Apache-2.0",
       "source": "https://github.com/ByteDance-Seed/SeedVR",
-      "os": "windows",
       "gpu": true
     },
     {
@@ -102,7 +115,6 @@
       "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
       "license": "Apache-2.0",
       "source": "https://github.com/ByteDance-Seed/SeedVR",
-      "os": "windows",
       "gpu": true
     }
   ]
