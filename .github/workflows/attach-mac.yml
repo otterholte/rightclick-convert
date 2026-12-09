@@ -1,0 +1,36 @@
+# Attaches the Mac .dmg from a finished Mac run to a release (draft or not).
+# Uploading the 120 MB file from a home connection often fails mid-way, so
+# GitHub moves it from its own storage instead.
+name: Attach Mac build to release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID of the passing Mac run whose RightClick-Convert-mac artifact to attach"
+        required: true
+      tag:
+        description: "Release tag, e.g. v1.3.1"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the Mac build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n RightClick-Convert-mac -D mac
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          ls -la mac
+          sha256sum mac/RightClick-Convert-mac.dmg
+          gh release upload "$TAG" mac/RightClick-Convert-mac.dmg --clobber -R "$GITHUB_REPOSITORY"
