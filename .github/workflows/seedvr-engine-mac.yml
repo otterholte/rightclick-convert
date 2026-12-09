@@ -35,6 +35,11 @@ jobs:
           cd sd
           # Only what sd-cli needs (not CUDA's cutlass or the server's web page).
           git submodule update --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+          # Leave out the extra shaders for M5 chips' tensor units: they need
+          # macOS 26 and cannot be built alongside macOS 11 support. An M5
+          # uses the ordinary ones.
+          sed -i '' 's/if (METAL_SDK_VERSION VERSION_GREATER_EQUAL 26.0)/if (FALSE)/' ggml/src/ggml-metal/CMakeLists.txt
+          grep -n "if (FALSE)" ggml/src/ggml-metal/CMakeLists.txt
 
       - name: Metal compiler
         run: |
