@@ -343,6 +343,9 @@ fn models_status() -> serde_json::Value {
 
 #[tauri::command(async)]
 fn addon_status() -> tools::addon::Status {
+    if tools::addon::heal() {
+        integration::refresh_tools();
+    }
     tools::addon::status()
 }
 

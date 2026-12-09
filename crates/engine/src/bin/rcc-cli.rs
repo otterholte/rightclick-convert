@@ -214,7 +214,10 @@ fn addon_command(args: &[String]) -> i32 {
         }
     };
     match args.first().map(String::as_str) {
-        Some("status") | None => done(Ok(())),
+        Some("status") | None => {
+            addon::heal();
+            done(Ok(()))
+        }
         Some("add") => {
             let folder = args.iter().position(|a| a == "--folder").and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from);
             let cancel = AtomicBool::new(false);

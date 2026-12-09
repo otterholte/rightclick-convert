@@ -1,4 +1,4 @@
-//! The AI add-on. Upscale, Remove Background and Restore Photo are off
+//! The AI add-on. Upscale, Remove Background and Colorize are off
 //! until the user adds them: one step that downloads every model into a
 //! folder of their choosing (another drive, say), after which the tools show
 //! up in the right-click menu. The state itself (on or off, and the folder)
@@ -47,6 +47,20 @@ pub struct Status {
 
 fn all_ids() -> Vec<&'static str> {
     models::manifest().models.iter().map(|m| m.id.as_str()).collect()
+}
+
+/// Every model is in the folder but the add-on is still marked off: a
+/// download that was cancelled after the files had arrived some other way
+/// (copied from another computer, say), or one that finished while the
+/// window was closed. Switch it on, so the menus and the window agree with
+/// what is on disk. True when it changed.
+pub fn heal() -> bool {
+    let mut state = catalog::addon();
+    if state.on || storage_problem().is_some() || !models::missing(&all_ids()).is_empty() {
+        return false;
+    }
+    state.on = true;
+    catalog::set_addon(&state).is_ok()
 }
 
 pub fn status() -> Status {
