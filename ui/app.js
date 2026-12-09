@@ -604,9 +604,20 @@ $("set-naming").onchange = (e) => B.setSettings({ naming: e.target.value });
 $("set-desktop").onchange = async (e) => { e.target.checked = await B.setDesktopShortcut(e.target.checked); };
 
 // Welcome screen, shown once
-function showWelcome() {
+// `ai`: downloaded as "…with AI tools", so that switch starts on.
+function showWelcome(ai) {
   const w = $("welcome");
   let naming = "paren";
+  const box = $("w-ai-box"), sw = $("w-ai");
+  sw.checked = !!ai;
+  box.classList.toggle("on", sw.checked);
+  sw.onchange = () => box.classList.toggle("on", sw.checked);
+  B.addonStatus().then((a) => {
+    if (a.on && !a.missingBytes) return;
+    const gb = a.missingBytes / 1073741824;
+    $("w-ai-size").textContent = `Upscale, Remove Background and Colorize. A one-time download of about ${gb >= 1 ? gb.toFixed(1) + " GB" : Math.max(1, Math.round(gb * 1024)) + " MB"}. Convert and Compress work without them.`;
+    box.hidden = false;
+  }).catch(() => {});
   $("w-naming").onclick = (e) => {
     const b = e.target.closest(".choice"); if (!b) return;
     naming = b.dataset.n;
@@ -618,6 +629,12 @@ function showWelcome() {
     try { await B.finishOnboarding({ menu: $("w-menu").checked, desktop: $("w-desktop").checked, naming }); } catch {}
     w.close();
     loadSettings();
+    // Straight on to the AI tools window: where to keep them, then download.
+    if (sw.checked && !box.hidden) {
+      state.mode = "tools";
+      render();
+      Tools.openAddon();
+    }
   };
   w.showModal();
 }
@@ -661,7 +678,12 @@ if (MAC) {
   await Tools.init();
   render();
   B.win.show();
-  receive(await B.initialFiles());
+  const first = await B.initialFiles();
   await loadSettings();
-  if (!settings.onboarded) showWelcome();
+  // Installed from "…with AI tools": the welcome screen asks, with the AI
+  // switch already on, instead of jumping straight to the download.
+  const withAi = !settings.onboarded && first?.tool === "ai-tools";
+  if (withAi) first.tool = null;
+  receive(first);
+  if (!settings.onboarded) showWelcome(withAi);
 })();

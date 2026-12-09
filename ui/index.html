@@ -231,7 +231,7 @@
   <div class="w-head">
     <img src="icon.png" alt="">
     <h2>Welcome to RightClick Convert</h2>
-    <p id="w-intro" data-mac="Two quick choices. You can change them any time in Settings.">Three quick choices. You can change them any time in Settings.</p>
+    <p id="w-intro" >A few quick choices. You can change them any time in Settings.</p>
   </div>
   <div class="w-body">
     <div class="opt store-hide">
@@ -249,6 +249,17 @@
         <button type="button" class="choice" role="radio" data-n="paren" aria-checked="true"><span class="ex">photo (JPG)</span><span class="cap">Type in brackets</span></button>
         <button type="button" class="choice" role="radio" data-n="dash" aria-checked="false"><span class="ex">photo-jpg</span><span class="cap">Type after a dash</span></button>
         <button type="button" class="choice" role="radio" data-n="plain" aria-checked="false"><span class="ex">photo</span><span class="cap">Just the name</span></button>
+      </div>
+    </div>
+    <div class="w-ai" id="w-ai-box" hidden>
+      <div class="w-ai-top">
+        <div class="lbl"><b>Also add the free AI image tools?</b><span id="w-ai-size">Optional. Convert and Compress work without them.</span></div>
+        <label class="switch"><input type="checkbox" id="w-ai"><i></i></label>
+      </div>
+      <div class="w-ai-tools" aria-hidden="true">
+        <div><svg viewBox="0 0 40 28"><rect x="2" y="12" width="10" height="10" rx="1.5" class="soft"/><path d="M15 17h7m-3-3l3 3-3 3" class="arr"/><rect x="25" y="3" width="13" height="22" rx="2" class="sharp"/></svg>Upscale</div>
+        <div><svg viewBox="0 0 40 28"><rect x="6" y="3" width="28" height="22" rx="2" class="checks"/><circle cx="20" cy="12" r="5" class="subj"/><path d="M11 25c1-6 5-8 9-8s8 2 9 8" class="subj"/></svg>Remove Background</div>
+        <div><svg viewBox="0 0 40 28"><path d="M20 4a10 10 0 0 0 0 20z" class="grey"/><path d="M20 4a10 10 0 0 1 0 20z" class="colour"/></svg>Colorize</div>
       </div>
     </div>
   </div>

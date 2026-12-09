@@ -43,7 +43,7 @@ enum Mode {
     InstallMenu,
     RemoveMenu,
     /// Run by the installer after copying files. `quiet` skips opening the app.
-    Setup { quiet: bool },
+    Setup { quiet: bool, ai: bool },
     Uninstall,
 }
 
@@ -72,8 +72,9 @@ fn parse_args(args: &[String]) -> Mode {
         match a.as_str() {
             "--install-menu" => return Mode::InstallMenu,
             "--remove-menu" => return Mode::RemoveMenu,
-            "--setup" => return Mode::Setup { quiet: false },
-            "--setup-quiet" => return Mode::Setup { quiet: true },
+            "--setup" => return Mode::Setup { quiet: false, ai: false },
+            "--setup-ai" => return Mode::Setup { quiet: false, ai: true },
+            "--setup-quiet" => return Mode::Setup { quiet: true, ai: false },
             "--uninstall" => return Mode::Uninstall,
             "--target-size" => {
                 target_size = true;
@@ -1241,10 +1242,12 @@ fn main() {
             }
             run_app(files, false, None)
         }
-        Mode::Setup { quiet } => {
+        Mode::Setup { quiet, ai } => {
             setup::install();
             if !quiet {
-                run_app(vec![], false, None);
+                // "ai-tools" asks the window for the AI tools; on a first
+                // run the welcome screen turns that into its switch.
+                run_app(vec![], false, ai.then(|| "ai-tools".to_string()));
             }
         }
         Mode::Uninstall => setup::uninstall(),

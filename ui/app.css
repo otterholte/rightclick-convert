@@ -308,12 +308,12 @@ dialog::backdrop { background: rgba(10, 10, 20, .45); }
 
 /* ----------------------------------------------------------------- welcome */
 dialog.welcome { width: min(540px, calc(100vw - 40px)); }
-.w-head { text-align: center; padding: 28px 28px 6px; }
+.w-head { text-align: center; padding: 22px 28px 4px; }
 .w-head img { width: 56px; height: 56px; filter: drop-shadow(0 8px 14px rgba(222, 90, 33, .3)); }
 .w-head h2 { margin: 12px 0 4px; font: 600 24px var(--font-display); letter-spacing: -0.01em; }
 .w-head p { margin: 0; color: var(--text-2); }
 .w-body { padding: 10px 28px 4px; }
-.w-body .opt { padding: 13px 0; }
+.w-body .opt { padding: 11px 0; }
 .w-body .opt .lbl span { white-space: normal; }
 .w-name { padding: 14px 0 4px; border-top: 1px solid var(--border); }
 .w-name > b { font-weight: 500; display: block; }
@@ -325,7 +325,24 @@ dialog.welcome { width: min(540px, calc(100vw - 40px)); }
 .choice .cap { font-size: 12px; color: var(--text-3); }
 .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .choice[aria-checked="true"] .cap { color: var(--accent-soft-ink); }
-.w-foot { padding: 16px 28px 26px; }
+/* The AI tools: their own card, so the choice can't be missed. */
+.w-ai { margin-top: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--surface); transition: border-color .15s, background .15s; }
+.w-ai.on { border-color: var(--accent); background: var(--accent-soft); }
+.w-ai-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.w-ai-top .lbl b { font-weight: 600; display: block; }
+.w-ai-top .lbl span { color: var(--text-3); font-size: 12.5px; display: block; }
+.w-ai.on .w-ai-top .lbl span { color: var(--accent-soft-ink); }
+.w-ai-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.w-ai-tools div { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border-radius: 10px; background: var(--bg, #fff); border: 1px solid var(--border); font-size: 12px; font-weight: 500; color: var(--text-2); text-align: center; }
+.w-ai-tools svg { width: 30px; height: 21px; flex: none; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.w-ai-tools .soft { fill: #c9c2bd; stroke: none; filter: blur(.6px); }
+.w-ai-tools .arr { stroke: var(--accent); }
+.w-ai-tools .sharp { fill: #f4a37a; stroke: var(--accent); }
+.w-ai-tools .checks { fill: #fff; stroke: #c9c2bd; stroke-dasharray: 2 2; }
+.w-ai-tools .subj { fill: #f4a37a; stroke: var(--accent); }
+.w-ai-tools .grey { fill: #b9b3ae; }
+.w-ai-tools .colour { fill: #f4a37a; stroke: none; }
+.w-foot { padding: 14px 28px 22px; }
 /* Mac: the red/yellow/green buttons sit at the top left of the header. */
 .mac .win-btn, .mac .win-only { display: none; }
 .store .store-hide { display: none; }

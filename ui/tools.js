@@ -9,7 +9,13 @@ const Tools = (() => {
     { id: "background", label: "Remove Background", hint: "Cuts out the subject. Saves a transparent PNG." },
     { id: "colorize", label: "Colorize", hint: "Adds natural colour to black-and-white photos." },
   ];
-  const UPSCALE_MODELS = [
+  // SeedVR2 (Best and Balanced) runs on Windows PCs. On a Mac, Best is the
+  // sharper of the two quick upscalers, so there is no Balanced to offer.
+  const ON_MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+  const UPSCALE_MODELS = ON_MAC ? [
+    { id: "quality", label: "Best", hint: "Sharper edges and more detail. Takes a few seconds a picture." },
+    { id: "fast", label: "Quick", hint: "Done in a second or two. Smoother, with less added detail." },
+  ] : [
     { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2). On a picture it would take over a minute on, it uses Balanced." },
     { id: "balanced", label: "Balanced", hint: "Nearly the detail of Best in a little over half the time." },
     { id: "fast", label: "Quick", hint: "Done in a second or two. Smoother, with less added detail." },

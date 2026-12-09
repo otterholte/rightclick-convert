@@ -150,10 +150,18 @@ fn main() {
             let _ = DestroyWindow(hwnd);
         }
     }
+    // The website offers the same installer under a second name,
+    // "RightClick-Convert-Setup-with-AI-tools.exe": started from that, the
+    // welcome screen has the AI tools switched on. A browser's " (1)" on a
+    // second download keeps the name.
+    let with_ai = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+        .is_some_and(|n| n.contains("with-ai"));
     match result {
         Ok(dir) => {
             let started = std::process::Command::new(dir.join("rightclick-convert.exe"))
-                .arg(if quiet { "--setup-quiet" } else { "--setup" })
+                .arg(if quiet { "--setup-quiet" } else if with_ai { "--setup-ai" } else { "--setup" })
                 .current_dir(&dir)
                 .spawn();
             if started.is_err() && !quiet {
