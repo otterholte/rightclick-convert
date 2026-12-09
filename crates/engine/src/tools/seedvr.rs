@@ -429,7 +429,14 @@ fn run_tile(
     cancel: &AtomicBool,
     progress: &dyn Fn(f64),
 ) -> Result<()> {
-    let mut child = crate::util::quiet_command(exe)
+    let mut cmd = crate::util::quiet_command(exe);
+    // In script mode the engine picks a card itself and ignores --backend
+    // (seen 2026-12-08), so it is shown only the one chosen here: on a PC
+    // that lists its built-in graphics first it could otherwise use those.
+    if let Some(n) = device.strip_prefix("Vulkan").filter(|n| n.parse::<u32>().is_ok()) {
+        cmd.env("GGML_VK_VISIBLE_DEVICES", n);
+    }
+    let mut child = cmd
         .args(["-M", "dgl", "--script"])
         .arg(script_path)
         .args(["--backend", device])
