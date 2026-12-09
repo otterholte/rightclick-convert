@@ -10,7 +10,7 @@ const Tools = (() => {
     { id: "colorize", label: "Colorize", hint: "Adds natural colour to black-and-white photos." },
   ];
   const UPSCALE_MODELS = [
-    { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2, on the graphics card). On a large picture it uses Balanced, so it doesn't take minutes." },
+    { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2). On a picture it would take over a minute on, it uses Balanced." },
     { id: "balanced", label: "Balanced", hint: "Nearly the detail of Best in a little over half the time." },
     { id: "fast", label: "Quick", hint: "Done in a second or two. Smoother, with less added detail." },
   ];
@@ -116,6 +116,7 @@ const Tools = (() => {
       const m = UPSCALE_MODELS.find((x) => x.id === s.upModel) || UPSCALE_MODELS[0];
       pane.append(el("div", { class: "group" }, el("h3", {}, "Quality"),
         seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v))), el("p", { class: "hint" }, m.hint),
+        s.upModel !== "fast" && !needsAddon() && pictures().length ? estimate() : "",
         battery && s.upModel !== "fast" ? plugNote() : ""));
     }
     if (s.kind === "background") {
@@ -333,12 +334,36 @@ const Tools = (() => {
     });
   }
 
+  // How long Best or Balanced will take on these pictures on this computer,
+  // asked of the engine (which knows this PC's measured speed). Kept per
+  // choice of pictures and model, as the panel is redrawn often.
+  let est = { key: "", parts: null };
+  function estimate() {
+    const files = pictures();
+    const key = s.upModel + "|" + files.map((f) => f.path).join("|");
+    const p = el("p", { class: "hint estimate" });
+    const fill = (parts) => p.replaceChildren(el("b", {}, parts[0]), parts[1]);
+    if (est.key === key) { if (est.parts) fill(est.parts); return p; }
+    est = { key, parts: null };
+    B.upscaleEstimate(files.map((f) => f.path), options()).then((r) => {
+      if (est.key !== key || !r) return;
+      const these = files.length === 1 ? "this picture" : `these ${files.length} pictures`;
+      const lead = r.seconds < 10 ? "Under 10 seconds" : `${r.measured ? "About" : "Roughly"} ${duration(r.seconds)}`;
+      let rest = ` for ${these} on this computer.`;
+      if (r.switched) rest += ` (Best would take ${duration(r.bestSeconds)}, so it uses Balanced.)`;
+      if (r.device !== "card") rest += ` There's no graphics card, so it runs on the ${r.device === "builtin" ? "built-in graphics" : "processor"}. Quick takes a few seconds.`;
+      est.parts = [lead, rest];
+      fill(est.parts);
+    }).catch(() => {});
+    return p;
+  }
+
   // A laptop on battery: the graphics card slows right down, so Best asks to
   // plug in. Checked every few seconds; the note goes when the charger goes in.
   let battery = false;
   function plugNote() {
     const n = el("div", { class: "plug-note", role: "note" });
-    n.innerHTML = `${PLUG}<span><b>Plug in your laptop.</b> On battery the graphics card slows down, so Best takes much longer.</span>`;
+    n.innerHTML = `${PLUG}<span><b>Plug in your laptop.</b> On battery it slows right down, so Best takes much longer.</span>`;
     return n;
   }
   async function checkPower() {

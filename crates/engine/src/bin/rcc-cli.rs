@@ -9,6 +9,7 @@
 //!   rcc-cli --models list | install ID...|all | remove ID... | import FOLDER
 //!   rcc-cli --ai-tools status | add [--folder DIR] | move DIR|default | use DIR | remove
 //!   rcc-cli --plan photo.jpg      what Automatic Restoration would do
+//!   rcc-cli --tool upscale --upscale-model quality --plan FILES...   how long it would take
 //!   rcc-cli --engine-info
 
 use rcc_engine::run::{run, Event};
@@ -154,6 +155,11 @@ fn main() {
         opts.tool = ToolOptions::from_action("restore");
     }
     if let Some(t) = opts.tool.clone() {
+        if plan_only && t.tool == rcc_engine::tools::Tool::Upscale {
+            // How long Best or Balanced would take here.
+            println!("{}", serde_json::to_string(&rcc_engine::tools::upscale::seedvr_estimate(&t, &files)).unwrap_or_default());
+            return;
+        }
         if plan_only {
             for f in &files {
                 match rcc_engine::tools::restore::plan_file(f, &t) {

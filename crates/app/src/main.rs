@@ -334,6 +334,13 @@ fn tool_needs(paths: Vec<String>, options: Options) -> serde_json::Value {
     serde_json::json!({ "problem": problem, "missing": needs(&missing), "bytes": bytes })
 }
 
+/// How long Upscale (Best or Balanced) will take on these files here.
+#[tauri::command(async)]
+fn upscale_estimate(paths: Vec<String>, options: Options) -> Option<rcc_engine::tools::upscale::Estimate> {
+    let inputs: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    rcc_engine::tools::upscale::seedvr_estimate(options.tool.as_ref()?, &inputs)
+}
+
 #[tauri::command(async)]
 fn models_status() -> serde_json::Value {
     serde_json::json!({ "models": models::status(), "engine": tools::engine_info(), "addon": tools::addon::status() })
@@ -728,11 +735,11 @@ fn wait_hint(seconds: f64) -> Option<String> {
     if seconds < 45.0 {
         return None;
     }
-    let minutes = (seconds / 60.0).ceil() as u64;
-    Some(if minutes <= 2 {
-        "This may take a couple of minutes".to_string()
+    let minutes = (seconds / 60.0).round().max(1.0) as u64;
+    Some(if minutes <= 1 {
+        "This takes about a minute on this computer".to_string()
     } else if minutes < 60 {
-        format!("Large picture: this may take about {minutes} minutes")
+        format!("This takes about {minutes} minutes on this computer")
     } else {
         let half_hours = (minutes as f64 / 30.0).round() as u64;
         match half_hours {
@@ -1092,7 +1099,7 @@ fn run_app(files: Vec<PathBuf>, target_size: bool, tool: Option<String>) {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             inspect, catalog, convert, cancel, initial_files, reveal, thumb, get_settings, set_settings, set_menu,
-            finish_onboarding, set_desktop_shortcut, tool_catalog, tool_needs, tool_preview, models_status, models_install,
+            finish_onboarding, set_desktop_shortcut, tool_catalog, tool_needs, upscale_estimate, tool_preview, models_status, models_install,
             models_cancel, models_remove, models_import, addon_status, addon_where, addon_add, addon_move, addon_remove,
             power_state
         ])

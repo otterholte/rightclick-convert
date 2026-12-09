@@ -137,14 +137,33 @@ pub fn seedvr_size(m: UpscaleModel, w: u32, h: u32, nw: u32, nh: u32) -> (u32, u
     }
 }
 
+/// How long Best or Balanced will take on these files on this PC, to say
+/// so before it starts.
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Estimate {
+    /// What it will take, in seconds.
+    pub seconds: f64,
+    /// What Best at full size would take, for "Best would take ...".
+    pub best_seconds: f64,
+    /// Best will use Balanced on at least one of the pictures.
+    pub switched: bool,
+    /// What does the work: "card", "builtin" or "processor".
+    pub device: &'static str,
+    /// The speed was measured on this PC, not assumed.
+    pub measured: bool,
+}
+
 /// How long Best or Balanced is likely to take on these files when it runs
-/// SeedVR2, in seconds; `None` when it will not (another upscale, or no
-/// graphics card for it). For warning about a long wait before it starts.
-pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<f64> {
+/// SeedVR2; `None` when it will not (another upscale, or SeedVR2 is not
+/// installed). For saying how long before it starts.
+pub fn seedvr_estimate(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<Estimate> {
     if t.tool != super::Tool::Upscale || !matches!(t.upscale, UpscaleModel::Quality | UpscaleModel::Balanced) || !super::seedvr::ready() {
         return None;
     }
     let mut total = 0.0;
+    let mut best = 0.0;
+    let mut switched = false;
     for p in inputs {
         let Ok((w, h)) = image::ImageReader::open(p).and_then(|r| r.with_guessed_format()).map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ())) else {
             continue;
@@ -160,10 +179,22 @@ pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<
         } else {
             (nw, nh)
         };
-        let (aw, ah, _) = seedvr_size(t.upscale, w, h, nw, nh);
+        let (aw, ah, auto) = seedvr_size(t.upscale, w, h, nw, nh);
         total += super::seedvr::estimate_seconds(aw, ah);
+        best += super::seedvr::estimate_seconds(nw, nh);
+        switched |= auto;
     }
-    Some(total)
+    let device = match super::seedvr::device().map(|d| d.kind) {
+        Some(super::seedvr::Kind::Builtin) => "builtin",
+        Some(super::seedvr::Kind::Processor) => "processor",
+        _ => "card",
+    };
+    Some(Estimate { seconds: total, best_seconds: best, switched, device, measured: super::seedvr::measured() })
+}
+
+/// `seedvr_estimate` in seconds alone.
+pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<f64> {
+    seedvr_estimate(t, inputs).map(|e| e.seconds)
 }
 
 fn scale_label(s: f64) -> String {
@@ -220,7 +251,7 @@ pub fn upscale(
             Ok(big) => {
                 seedvr_out = Some(if (big.w, big.h) == (nw, nh) { big } else { big.resize_exact(nw, nh)? });
                 if auto {
-                    let extra = "A large picture, so Balanced was used: nearly the same detail in about half the time";
+                    let extra = "Balanced was used, as Best would take over a minute on this computer: nearly the same detail in about half the time";
                     note = Some(match note {
                         Some(n) => format!("{n}. {extra}"),
                         None => extra.to_string(),
@@ -230,7 +261,7 @@ pub fn upscale(
             Err(e) if cancel.load(std::sync::atomic::Ordering::Relaxed) => return Err(e),
             Err(e) => {
                 eprintln!("SeedVR2 failed, using Real-ESRGAN: {e:#}");
-                let extra = "SeedVR2 could not run on this graphics card, so the standard upscaler was used";
+                let extra = "SeedVR2 could not run on this computer, so the standard upscaler was used";
                 note = Some(match note {
                     Some(n) => format!("{n}. {extra}"),
                     None => extra.to_string(),

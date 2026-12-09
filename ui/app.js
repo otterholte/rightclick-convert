@@ -56,6 +56,15 @@ function groups() {
   for (const f of state.files) (g[f.kind] ||= []).push(f);
   return KIND_ORDER.filter((k) => g[k]).map((k) => ({ kind: k, files: g[k] }));
 }
+/** "12 seconds", "a minute", "3 minutes", "1.5 hours". */
+function duration(s) {
+  if (s < 55) return `${Math.max(5, Math.round(s / 5) * 5)} seconds`;
+  if (s < 90) return "a minute";
+  if (s < 3570) return `${Math.round(s / 60)} minutes`;
+  const h = Math.round(s / 1800) / 2;
+  return h === 1 ? "an hour" : `${h} hours`;
+}
+
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -320,9 +329,12 @@ function renderFoot(gs) {
     go.textContent = "Cancel";
     go.disabled = false;
     why.hidden = false;
-    why.textContent = `${state.mode === "tools" ? "Working" : "Converting"}… ${done} of ${state.files.length} done`;
     $("overall").hidden = false;
     const frac = state.files.reduce((a, f) => a + (["done", "skipped", "failed"].includes(f.status) ? 1 : f.progress || 0), 0) / state.files.length;
+    // Time left, once there is enough to go on and only for a long job.
+    const took = (Date.now() - state.startedAt) / 1000, rest = frac > 0.02 ? took * (1 - frac) / frac : 0;
+    const left = took > 8 && rest > 20 ? ` · about ${duration(rest)} left` : "";
+    why.textContent = `${state.mode === "tools" ? "Working" : "Converting"}… ${done} of ${state.files.length} done${left}`;
     $("overall").firstElementChild.style.width = Math.round(frac * 100) + "%";
     return;
   }
@@ -441,6 +453,7 @@ function start() {
   state.jobs = buildJobs();
   if (!state.jobs.length) return;
   state.phase = "running";
+  state.startedAt = Date.now();
   state.totals = { done: 0, skipped: 0, failed: 0, cancelled: false, inBytes: 0, outBytes: 0, ms: 0, outputs: [], target: 0, final: 0,
     before: state.files.reduce((a, f) => a + f.size, 0), squeezed: state.jobs.every((j) => !j.options.to && !j.merge), tool: state.jobs.some((j) => j.tool) };
   state.began = performance.now();

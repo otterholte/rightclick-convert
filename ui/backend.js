@@ -36,6 +36,7 @@
       // image tools
       toolCatalog: () => invoke("tool_catalog"),
       toolNeeds: (paths, options) => invoke("tool_needs", { paths, options }),
+      upscaleEstimate: (paths, options) => invoke("upscale_estimate", { paths, options }),
       toolPreview: (path, options) => invoke("tool_preview", { path, options }),
       modelsStatus: () => invoke("models_status"),
       installModels: (ids) => invoke("models_install", { ids }),
@@ -163,6 +164,13 @@
     toolNeeds: async (paths, options) => {
       const missing = needed(options.tool).map((id) => MODELS.find((x) => x.id === id)).filter((x) => x && !x.installed);
       return { problem: demo.includes("noengine") ? "The AI engine (ONNX Runtime) is missing from the RightClick Convert folder" : null, missing, bytes: missing.reduce((a, x) => a + x.bytes, 0) };
+    },
+    // ?demo=slowpc pretends there is no graphics card.
+    upscaleEstimate: async (paths, options) => {
+      if (options.tool?.upscale === "fast") return null;
+      const slow = demo.includes("slowpc"), balanced = options.tool?.upscale === "balanced";
+      const best = paths.length * (slow ? 290 : 19), bal = paths.length * (slow ? 165 : 11);
+      return { seconds: balanced || slow ? bal : best, bestSeconds: best, switched: slow && !balanced, device: slow ? "builtin" : "card", measured: !slow };
     },
     toolPreview: async () => new Promise((res) => setTimeout(() => res({ before: swatch("#8a8f98", "#5d6470"), after: swatch("#f7a65c", "#d9481a"), note: null, piece: false }), 500)),
     modelsStatus: async () => ({ models: MODELS, engine: { problem: null, gpu: "DirectML", memoryMb: 16087, defaultBudgetMb: 5362, modelsDir: "C:\\Users\\you\\AppData\\Local\\RightClick Convert\\models" } }),
