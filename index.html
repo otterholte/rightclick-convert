@@ -135,6 +135,33 @@ h2 { font-size: clamp(30px, 4.2vw, 46px); line-height: 1.1; letter-spacing: -0.0
 .dl ol { text-align: left; margin: 24px auto 0; padding: 18px 22px 18px 40px; border-radius: 14px; background: var(--soft); color: var(--text-2); font-size: 15px; display: grid; gap: 6px; max-width: 520px; }
 .dl ol b { color: var(--text); }
 .dl-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* What to download: just Convert & Compress, or with the AI image tools too. */
+#download { scroll-margin-top: 64px; }
+.pick-h { margin: 0; }
+.pick-lead { margin: 8px auto 0; color: var(--text-2); }
+.pick { margin: 26px auto 0; max-width: 1040px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.pick-opt { position: relative; display: grid; justify-items: center; gap: 8px; padding: 28px 26px 24px; border-radius: 22px; border: 2px solid var(--line); background: var(--panel); color: var(--text-2); font: 500 15px/1.45 Inter, system-ui, sans-serif; text-align: center; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s, transform .15s var(--ease); }
+.pick-opt:hover { border-color: #f0b896; transform: translateY(-1px); }
+.pick-opt[aria-checked="true"] { border-color: var(--a); background: linear-gradient(180deg, #fff7f1, #fff); box-shadow: 0 0 0 4px rgba(224,87,29,.14), 0 30px 60px -36px rgba(120,50,15,.45); }
+.pick-opt > b { font-size: 20px; color: var(--text); letter-spacing: -0.01em; }
+.pick-opt > b em { font-style: normal; color: var(--a); }
+.pick-sub { max-width: 400px; } .pick-sub b { color: var(--text); font-weight: 600; }
+.pick-size { margin-top: 4px; padding: 5px 12px; border-radius: 999px; background: var(--soft); color: var(--text-3); font-size: 13.5px; font-weight: 600; }
+.pick-opt[aria-checked="true"] .pick-size { background: var(--a-soft); color: #9a3d12; }
+.pick-dot { position: absolute; top: 18px; left: 18px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #d9cfc8; background: #fff; }
+.pick-opt[aria-checked="true"] .pick-dot { border-color: var(--a); background: var(--a); box-shadow: inset 0 0 0 4px #fff; }
+.pick-art { display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; margin-bottom: 4px; }
+.pick-art img { width: 44px; height: 44px; }
+.pick-art .plus { font-style: normal; font: 700 22px Inter, sans-serif; color: var(--text-3); margin: 0 2px; }
+.pick-art svg { width: 48px; height: 36px; padding: 4px; border-radius: 10px; background: #fff; border: 1px solid var(--line); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pick-art .soft { fill: #c9c2bd; stroke: none; } .pick-art .arr { stroke: var(--a); }
+.pick-art .sharp, .pick-art .subj { fill: #f4a37a; stroke: var(--a); }
+.pick-art .checks { fill: #fff; stroke: #c9c2bd; stroke-dasharray: 2 2; }
+.pick-art .grey { fill: #b9b3ae; } .pick-art .colour { fill: #f4a37a; }
+.ai-only { display: none; }
+.with-ai .ai-only { display: revert; } .with-ai .no-ai { display: none; }
+@media (max-width: 860px) { .pick { grid-template-columns: 1fr; max-width: 640px; } }
+@media (max-width: 620px) { .pick-art img { width: 34px; height: 34px; } .pick-art svg { width: 40px; height: 30px; } .pick-opt { padding: 26px 16px 20px; } }
 @media (max-width: 860px) { .dls { grid-template-columns: 1fr; max-width: 640px; } }
 @media (max-width: 620px) { .dl { padding: 26px 18px; } .dl .btn { width: 100%; } }
 .noadmin { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 520px; margin: 18px auto 0; padding: 14px 18px; border-radius: 16px; border: 1px solid #f3c9b1; background: var(--a-soft); color: var(--text-2); font: 500 14.5px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--ease); }
@@ -297,14 +324,38 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
 </div></section>
 
 <section id="download" style="padding-top:20px"><div class="wrap">
+  <h2 class="center pick-h">Choose what you get</h2>
+  <p class="center pick-lead">Both are free. You can add or remove the AI tools later, in the app.</p>
+  <div class="pick" role="radiogroup" aria-label="What to download">
+    <button type="button" class="pick-opt" role="radio" aria-checked="true" data-ai="0">
+      <span class="pick-dot"></span>
+      <span class="pick-art" aria-hidden="true"><img src="media/logo.svg" alt=""><img src="media/compress.svg" alt=""></span>
+      <b>Convert &amp; Compress</b>
+      <span class="pick-sub">Photos, video, audio and PDFs: change the format or make them smaller.</span>
+      <span class="pick-size">Windows 57 MB · Mac 115 MB</span>
+    </button>
+    <button type="button" class="pick-opt" role="radio" aria-checked="false" data-ai="1">
+      <span class="pick-dot"></span>
+      <span class="pick-art" aria-hidden="true">
+        <img src="media/logo.svg" alt=""><img src="media/compress.svg" alt=""><i class="plus">+</i>
+        <svg viewBox="0 0 40 28"><rect x="2" y="12" width="10" height="10" rx="1.5" class="soft"/><path d="M15 17h7m-3-3l3 3-3 3" class="arr"/><rect x="25" y="3" width="13" height="22" rx="2" class="sharp"/></svg>
+        <svg viewBox="0 0 40 28"><rect x="6" y="3" width="28" height="22" rx="2" class="checks"/><circle cx="20" cy="12" r="5" class="subj"/><path d="M11 25c1-6 5-8 9-8s8 2 9 8" class="subj"/></svg>
+        <svg viewBox="0 0 40 28"><path d="M20 4a10 10 0 0 0 0 20z" class="grey"/><path d="M20 4a10 10 0 0 1 0 20z" class="colour"/></svg>
+      </span>
+      <b>Convert &amp; Compress <em>+ AI image tools</em></b>
+      <span class="pick-sub">Also <b>Upscale</b> small pictures, <b>Remove Background</b>, and <b>Colorize</b> black-and-white photos. All on your computer.</span>
+      <span class="pick-size">Plus a one-time download: Windows 3.4 GB · Mac 1.1 GB</span>
+    </button>
+  </div>
   <div class="dls" id="dls">
     <div class="dl" id="dl-win">
       <img src="media/logo.svg" alt="">
       <h3>For Windows</h3>
-      <div class="meta">Windows 10 &amp; 11 · 50 MB · Free</div>
+      <div class="meta">Windows 10 &amp; 11 · <span class="no-ai">57 MB</span><span class="ai-only">57 MB + 3.4 GB of AI tools</span> · Free</div>
       <div class="dl-pair"><a class="btn primary" id="dl-win-btn" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Get it from Microsoft Store</span></a><a class="btn dl-win-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download the installer</span></a></div>
       <ol>
-        <li><b>Microsoft Store:</b> click <b>Get</b>. It installs in a few seconds, with no warnings. <b>Installer:</b> open <b>RightClick-Convert-Setup.exe</b>; no admin password needed.</li>
+        <li><b>Microsoft Store:</b> click <b>Get</b>. It installs in a few seconds, with no warnings. <b>Installer:</b> open <b class="setup-name">RightClick-Convert-Setup.exe</b>; no admin password needed.</li>
+        <li class="ai-only">The app opens with <b>Also add the free AI image tools</b> switched on (from the Store, switch it on). Click <b>Get started</b>, choose where to keep them, and click <b>Download</b>.</li>
         <li>Right-click any file and choose <b>Convert</b> or <b>Compress</b>. In the Store version they sit under <b>RightClick Convert</b>; with the installer they may be under <b>Show more options</b>.</li>
         <li>Installer only: if Windows says "Windows protected your PC", click <b>More info</b> → <b>Run anyway</b>.</li>
       </ol>
@@ -313,11 +364,12 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
     <div class="dl" id="dl-mac">
       <img src="media/logo.svg" alt="">
       <h3>For Mac</h3>
-      <div class="meta">macOS 11 or newer · Apple silicon &amp; Intel · Free</div>
+      <div class="meta">macOS 11 or newer · Apple silicon &amp; Intel · <span class="no-ai">115 MB</span><span class="ai-only">115 MB + 1.1 GB of AI tools</span> · Free</div>
       <a class="btn primary" id="dl-mac-btn" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Mac</span></a>
       <ol>
         <li>Open <b>RightClick-Convert-mac.dmg</b> and drag <b>RightClick Convert</b> into <b>Applications</b>.</li>
         <li>The first time, macOS may say it can't check the app. Open <b>System Settings</b> → <b>Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
+        <li class="ai-only">When the app opens, switch on <b>Also add the free AI image tools</b>, click <b>Get started</b>, then <b>Download</b>.</li>
         <li>Right-click any file in Finder and choose <b>Convert</b> or <b>Compress</b>. Not there? Turn on RightClick Convert in <b>System Settings</b> → <b>General</b> → <b>Login Items &amp; Extensions</b>.</li>
       </ol>
       <button type="button" class="noadmin" data-open="dlg-mac"><span><b>Need an admin password on your work computer?</b>Bypass it and install it just for you</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l6 6-6 6"/></svg></button>
@@ -331,6 +383,8 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
     <details><summary>Is it really free?</summary><p>Yes. No paid version, no trial, no account and no ads. It's open source and will stay free.</p></details>
     <details><summary>Is there a limit on how many files?</summary><p>No. Convert one file or thousands at once, as big as you like. There are no daily caps and no size limits.</p></details>
     <details><summary>Does it work on a Mac?</summary><p>Yes. On macOS 11 or newer, Convert and Compress appear when you right-click files in Finder, just like on Windows. Word, Excel and PowerPoint conversions are Windows-only for now; photos (HEIC too), video, audio and PDFs all work.</p></details>
+    <details><summary>What are the AI image tools?</summary><p>Three free extras: <b>Upscale</b> makes small or soft pictures bigger with real added detail, <b>Remove Background</b> cuts out the subject, and <b>Colorize</b> adds natural colour to black-and-white photos. They run on your own computer, so they need a one-time download (3.4 GB on Windows, 1.1 GB on Mac) that you can keep on any drive, even an external one. Add or remove them any time from the app.</p></details>
+    <details><summary>Do the AI tools work on a Mac?</summary><p>Yes, all three. On Windows, Upscale's <b>Best</b> setting uses SeedVR2, the most natural-looking upscaler; on a Mac it uses Real-ESRGAN, which is quicker but a little less natural.</p></details>
     <details><summary>Do my files get uploaded?</summary><p>No. Everything happens on your own computer, and it works with the internet switched off. Nothing is ever uploaded to the internet, and we never see, collect or store any of your files or documents.</p></details>
     <details><summary>Why does Windows show a warning when I install it?</summary><p>Get it from the <b>Microsoft Store</b> and there's no warning: Microsoft checks and signs it. The direct installer isn't signed, so Windows warns about it. Click <b>More info</b>, then <b>Run anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
     <details><summary>Why does my Mac say it can't check the app?</summary><p>Apple shows that for apps that haven't been through its paid review yet. Open <b>System Settings</b> → <b>Privacy &amp; Security</b> and click <b>Open Anyway</b>. The code is public on GitHub, so anyone can check what it does.</p></details>
@@ -343,7 +397,7 @@ footer .star svg { width: 15px; height: 15px; color: #e8a200; }
   <a class="star" data-repo href="#"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Like it? Star it on GitHub</a>
 </div></footer>
 
-<dialog class="steps-dlg" id="dlg-win" aria-label="Install on a Windows work computer"><div class="dlg-in" tabindex="-1" autofocus><button type="button" class="dlg-x" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button><div class="car"><div class="car-top"><span class="car-count">Step <b>1</b> of 4</span><span class="car-dots"></span></div><div class="car-bar"><i></i></div><div class="slide"><h4>Download the installer</h4><p>It goes into your <b>Downloads</b> folder. You don't need to open it.</p><a class="btn sm primary dl-win-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="mw"><div class="mw-bar">Downloads</div><div class="frow pulse"><span class="ficon">EXE</span>RightClick-Convert-Setup.exe<em>just now</em></div></div></div></div><div class="slide"><h4>Open PowerShell</h4><p>Click <b>Start</b>, type <b>PowerShell</b> and click <b>Open</b>. Don't pick "Run as administrator".</p><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="search"><span class="mag"></span>powershell<i class="caret"></i></div><div class="res"><span class="ps">&gt;_</span><div><b>Windows PowerShell</b><small>App</small></div><div class="acts"><span class="go pulse">Open</span><span class="no">Run as administrator</span></div></div></div></div><div class="slide"><h4>Paste this and press Enter</h4><p>Click <b>Copy</b>. In the blue window, right-click to paste it, then press <kbd>Enter</kbd>.</p><div class="cmd"><code>$f = Get-ChildItem "$HOME\Downloads\RightClick-Convert-Setup*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1; if ($f) { Unblock-File $f.FullName; &amp; $f.FullName } else { "Download the installer first" }</code><button type="button" class="copy">Copy</button></div><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="term ps-term"><div class="term-bar">Windows PowerShell</div><div class="term-body">PS C:\Users\you&gt; <span class="typed">$f = Get-ChildItem "$HOME\Downloads\RightClick…</span><i class="cur"></i></div></div><div class="hint">Right-click to paste, then press <kbd>Enter</kbd></div></div></div><div class="slide"><h4>That's it</h4><p>The installer finishes by itself. Right-click any file, choose <b>Show more options</b>, then <b>Convert</b> or <b>Compress</b>.</p><div class="sep"></div><div class="pic menus" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="cm mini"><div class="r dim">Open</div><div class="r dim">Copy</div><div class="s"></div><div class="r hot">Show more options</div></div><div class="cm mini second"><div class="r hot pulse"><img src="media/logo.svg" alt="">Convert<u>›</u></div><div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div></div></div></div><div class="car-nav"><button type="button" class="btn sm car-prev">Back</button><button type="button" class="btn sm primary car-next">Next step</button></div></div><p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p></div></dialog>
+<dialog class="steps-dlg" id="dlg-win" aria-label="Install on a Windows work computer"><div class="dlg-in" tabindex="-1" autofocus><button type="button" class="dlg-x" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button><div class="car"><div class="car-top"><span class="car-count">Step <b>1</b> of 4</span><span class="car-dots"></span></div><div class="car-bar"><i></i></div><div class="slide"><h4>Download the installer</h4><p>It goes into your <b>Downloads</b> folder. You don't need to open it.</p><a class="btn sm primary dl-win-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Windows</span></a><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="mw"><div class="mw-bar">Downloads</div><div class="frow pulse"><span class="ficon">EXE</span><span class="setup-name">RightClick-Convert-Setup.exe</span><em>just now</em></div></div></div></div><div class="slide"><h4>Open PowerShell</h4><p>Click <b>Start</b>, type <b>PowerShell</b> and click <b>Open</b>. Don't pick "Run as administrator".</p><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="search"><span class="mag"></span>powershell<i class="caret"></i></div><div class="res"><span class="ps">&gt;_</span><div><b>Windows PowerShell</b><small>App</small></div><div class="acts"><span class="go pulse">Open</span><span class="no">Run as administrator</span></div></div></div></div><div class="slide"><h4>Paste this and press Enter</h4><p>Click <b>Copy</b>. In the blue window, right-click to paste it, then press <kbd>Enter</kbd>.</p><div class="cmd"><code>$f = Get-ChildItem "$HOME\Downloads\RightClick-Convert-Setup*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1; if ($f) { Unblock-File $f.FullName; &amp; $f.FullName } else { "Download the installer first" }</code><button type="button" class="copy">Copy</button></div><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="term ps-term"><div class="term-bar">Windows PowerShell</div><div class="term-body">PS C:\Users\you&gt; <span class="typed">$f = Get-ChildItem "$HOME\Downloads\RightClick…</span><i class="cur"></i></div></div><div class="hint">Right-click to paste, then press <kbd>Enter</kbd></div></div></div><div class="slide"><h4>That's it</h4><p>The installer finishes by itself. Right-click any file, choose <b>Show more options</b>, then <b>Convert</b> or <b>Compress</b>.</p><div class="sep"></div><div class="pic menus" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="cm mini"><div class="r dim">Open</div><div class="r dim">Copy</div><div class="s"></div><div class="r hot">Show more options</div></div><div class="cm mini second"><div class="r hot pulse"><img src="media/logo.svg" alt="">Convert<u>›</u></div><div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div></div></div></div><div class="car-nav"><button type="button" class="btn sm car-prev">Back</button><button type="button" class="btn sm primary car-next">Next step</button></div></div><p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p></div></dialog>
 <dialog class="steps-dlg" id="dlg-mac" aria-label="Install on a Mac work computer"><div class="dlg-in" tabindex="-1" autofocus><button type="button" class="dlg-x" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg></button><div class="car"><div class="car-top"><span class="car-count">Step <b>1</b> of 5</span><span class="car-dots"></span></div><div class="car-bar"><i></i></div><div class="slide"><h4>Download the Mac file</h4><p>It goes into your <b>Downloads</b> folder.</p><a class="btn sm primary dl-mac-link" href="#"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12"/></svg><span>Download for Mac</span></a><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="mw"><div class="mw-bar"><s></s><s></s><s></s>Downloads</div><div class="frow pulse"><span class="ficon">DMG</span>RightClick-Convert-mac.dmg<em>just now</em></div></div></div></div><div class="slide"><h4>Open it</h4><p>Double-click <b>RightClick-Convert-mac.dmg</b> in Downloads. A small window opens. Leave it open, you don't need to drag anything.</p><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="mw dmg"><div class="mw-bar"><s></s><s></s><s></s>RightClick Convert</div><div class="dmg-body"><div><img src="media/logo.svg" alt=""><small>RightClick Convert</small></div><div><span class="folder"></span><small>Applications</small></div></div></div><div class="hint">Leave this window open</div></div></div><div class="slide"><h4>Open Terminal</h4><p>Press <kbd>⌘ Command</kbd> + <kbd>Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</p><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="search spot"><span class="mag"></span>Terminal<i class="caret"></i></div><div class="res pulse"><span class="ps mac">&gt;_</span><div><b>Terminal</b><small>Application</small></div></div><div class="hint"><kbd>⌘ Command</kbd> + <kbd>Space</kbd></div></div></div><div class="slide"><h4>Paste this and press Return</h4><p>Click <b>Copy</b>. In Terminal, press <kbd>⌘ Command</kbd> + <kbd>V</kbd>, then <kbd>Return</kbd>.</p><div class="cmd"><code>mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/RightClick Convert/RightClick Convert.app" ~/Applications/ &amp;&amp; xattr -dr com.apple.quarantine ~/Applications/"RightClick Convert.app" &amp;&amp; open ~/Applications/"RightClick Convert.app"</code><button type="button" class="copy">Copy</button></div><div class="sep"></div><div class="pic" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="term mac-term"><div class="term-bar"><s></s><s></s><s></s>Terminal</div><div class="term-body">you@Mac ~ % <span class="typed">mkdir -p ~/Applications &amp;&amp; cp -R "/Volumes/Right…</span><i class="cur"></i></div></div><div class="hint"><kbd>⌘ Command</kbd> + <kbd>V</kbd>, then <kbd>Return</kbd></div></div></div><div class="slide"><h4>That's it</h4><p>RightClick Convert opens. Right-click any file in Finder and choose <b>Convert</b> or <b>Compress</b>. Not there? Turn it on in <b>System Settings</b> → <b>General</b> → <b>Login Items &amp; Extensions</b>.</p><div class="sep"></div><div class="pic menus" aria-hidden="true"><span class="pic-tag">What you'll see</span><div class="cm mini"><div class="r dim">Open</div><div class="r dim">Get Info</div><div class="s"></div><div class="r hot pulse"><img src="media/logo.svg" alt="">Convert<u>›</u></div><div class="r"><img src="media/compress.svg" alt="">Compress<u>›</u></div></div></div></div><div class="car-nav"><button type="button" class="btn sm car-prev">Back</button><button type="button" class="btn sm primary car-next">Next step</button></div></div><p class="it">If your company only allows apps it has approved, these steps won't change that. Ask your IT team to add RightClick Convert.</p></div></dialog>
 
 <script>
@@ -359,6 +413,25 @@ document.getElementById('dl-win-btn').href = STORE;
 document.getElementById('dl-mac-btn').href = DOWNLOAD_MAC;
 document.querySelectorAll('.dl-win-link').forEach((a) => { a.href = DOWNLOAD; });
 document.querySelectorAll('.dl-mac-link').forEach((a) => { a.href = DOWNLOAD_MAC; });
+
+// ---- what to download: with the AI tools, the same installer comes under a
+// name that tells the app to start with the AI tools switched on.
+const SETUP = 'RightClick-Convert-Setup.exe', SETUP_AI = 'RightClick-Convert-Setup-with-AI-tools.exe';
+function pickAi(ai) {
+  document.querySelectorAll('.pick-opt').forEach((b) => b.setAttribute('aria-checked', String((b.dataset.ai === '1') === ai)));
+  document.getElementById('download').classList.toggle('with-ai', ai);
+  document.querySelectorAll('.dl-win-link').forEach((a) => { a.href = REPO + '/releases/latest/download/' + (ai ? SETUP_AI : SETUP); });
+  document.querySelectorAll('.setup-name').forEach((s) => { s.textContent = ai ? SETUP_AI : SETUP; });
+  document.getElementById('dlg-win').classList.toggle('with-ai', ai);
+}
+document.querySelectorAll('.pick-opt').forEach((b) => b.addEventListener('click', () => pickAi(b.dataset.ai === '1')));
+document.querySelector('.pick').addEventListener('keydown', (e) => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault();
+  const ai = document.querySelector('.pick-opt[data-ai="1"]').getAttribute('aria-checked') !== 'true';
+  pickAi(ai);
+  document.querySelector(`.pick-opt[data-ai="${ai ? 1 : 0}"]`).focus();
+});
 
 // ---- step-by-step install, one step at a time
 document.querySelectorAll('.car').forEach((car) => {
