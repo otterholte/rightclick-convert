@@ -1,0 +1,97 @@
+# Builds the SeedVR2 engine (stable-diffusion.cpp's sd-cli, MIT) for Macs:
+# one universal program that runs on macOS 11 or newer. On Apple silicon it
+# uses the graphics chip (Metal); on an Intel Mac, the processor. The
+# project's own Mac download needs the newest macOS, so the app uses this.
+#
+# Run by hand: Actions > SeedVR2 engine for Mac > Run workflow. With
+# "upload" ticked, the zip goes on the models-v1 release, where the app
+# downloads it from; put the size and SHA-256 it prints into
+# models/manifest.json (seedvr2-engine-mac).
+name: SeedVR2 engine for Mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Put the zip on the models-v1 release"
+        type: boolean
+        default: false
+
+env:
+  # The same engine version as the Windows download (seedvr2-engine).
+  SD_TAG: master-1204-682da3a
+  ZIP: sd-682da3a-macos-universal.zip
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Source
+        run: |
+          git clone --depth 1 --branch "$SD_TAG" https://github.com/leejet/stable-diffusion.cpp sd
+          cd sd
+          # Only what sd-cli needs (not CUDA's cutlass or the server's web page).
+          git submodule update --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
+
+      - name: Apple silicon (Metal)
+        run: |
+          cmake -S sd -B build-arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DSD_METAL=ON -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF \
+            -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF
+          cmake --build build-arm64 --config Release --target sd-cli -j 4
+
+      - name: Intel (processor)
+        run: |
+          # Haswell (2013) and newer, which is every Mac that runs macOS 11.
+          cmake -S sd -B build-x64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DSD_METAL=OFF -DGGML_METAL=OFF -DGGML_NATIVE=OFF \
+            -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
+            -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF
+          cmake --build build-x64 --config Release --target sd-cli -j 4
+
+      - name: One program for both
+        run: |
+          mkdir out
+          lipo -create build-arm64/bin/sd-cli build-x64/bin/sd-cli -output out/sd-cli
+          codesign --force --sign - out/sd-cli
+          lipo out/sd-cli -verify_arch arm64 x86_64
+          echo "Libraries it needs (system ones only):"
+          otool -L out/sd-cli
+          if otool -L out/sd-cli | tail -n +2 | grep -v -E '^\s+(/usr/lib/|/System/Library/)'; then
+            echo "sd-cli needs a library a Mac does not have" >&2; exit 1
+          fi
+          echo "Oldest macOS:"
+          otool -l -arch arm64 out/sd-cli | grep -A4 LC_BUILD_VERSION | grep minos
+          otool -l -arch x86_64 out/sd-cli | grep -A4 LC_BUILD_VERSION | grep minos
+
+      - name: It starts
+        run: |
+          out/sd-cli --list-devices
+          # The Intel half, under Rosetta when the runner has it.
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then arch -x86_64 out/sd-cli --list-devices; else echo "No Rosetta here"; fi
+
+      - name: Zip
+        run: |
+          cp sd/LICENSE out/stable-diffusion.cpp-LICENSE.txt
+          cp sd/ggml/LICENSE out/ggml-LICENSE.txt
+          (cd out && zip -X "../$ZIP" sd-cli stable-diffusion.cpp-LICENSE.txt ggml-LICENSE.txt)
+          ls -l "$ZIP"
+          echo "bytes: $(stat -f%z "$ZIP")" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "sha256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seedvr2-engine-mac
+          path: ${{ env.ZIP }}
+
+      - name: Put it on models-v1
+        if: inputs.upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload models-v1 "$ZIP" --clobber
