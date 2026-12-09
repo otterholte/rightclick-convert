@@ -64,6 +64,7 @@ fn main() {
             "--upscale-model" => {
                 tool(&mut opts).upscale = match args.next().unwrap_or_default().as_str() {
                     "quality" => UpscaleModel::Quality,
+                    "balanced" => UpscaleModel::Balanced,
                     "artwork" => UpscaleModel::Artwork,
                     "lanczos" => UpscaleModel::Lanczos,
                     _ => UpscaleModel::Fast,

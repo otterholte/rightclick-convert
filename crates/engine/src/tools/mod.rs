@@ -48,8 +48,12 @@ pub enum UpscaleModel {
     /// Real-ESRGAN General v3: quick, good for everyday photos.
     #[default]
     Fast,
-    /// Real-ESRGAN x4plus: slower, more detail.
+    /// Best: SeedVR2 on the graphics card (Real-ESRGAN x4plus without one).
     Quality,
+    /// Like Best, but SeedVR2 enlarges to three quarters of the size and a
+    /// plain Lanczos step does the rest: nearly the same detail in a little
+    /// over half the time. Best switches to it by itself on big pictures.
+    Balanced,
     /// Real-ESRGAN Anime 6B: drawings and digital art.
     Artwork,
     /// No AI: plain Lanczos, instant.
@@ -178,8 +182,8 @@ impl ToolOptions {
             Tool::Resize | Tool::StripMetadata | Tool::Restore => vec![],
             Tool::Upscale => {
                 let mut ids: Vec<&'static str> = upscale::model_for(self.upscale).into_iter().collect();
-                // 4x High Quality runs SeedVR2 where it can, Real-ESRGAN x4plus elsewhere.
-                if self.upscale == UpscaleModel::Quality {
+                // Best and Balanced run SeedVR2 where they can, Real-ESRGAN x4plus elsewhere.
+                if matches!(self.upscale, UpscaleModel::Quality | UpscaleModel::Balanced) {
                     ids.extend(seedvr::model_ids());
                 }
                 ids

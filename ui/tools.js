@@ -10,7 +10,8 @@ const Tools = (() => {
     { id: "colorize", label: "Colorize", hint: "Adds natural colour to black-and-white photos." },
   ];
   const UPSCALE_MODELS = [
-    { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2, on the graphics card). Large pictures can take several minutes." },
+    { id: "quality", label: "Best", hint: "The most natural detail and texture (SeedVR2, on the graphics card). On a large picture it uses Balanced, so it doesn't take minutes." },
+    { id: "balanced", label: "Balanced", hint: "Nearly the detail of Best in a little over half the time." },
     { id: "fast", label: "Quick", hint: "Done in a second or two. Smoother, with less added detail." },
   ];
   const s = {
@@ -114,8 +115,8 @@ const Tools = (() => {
     if (s.kind === "upscale") {
       const m = UPSCALE_MODELS.find((x) => x.id === s.upModel) || UPSCALE_MODELS[0];
       pane.append(el("div", { class: "group" }, el("h3", {}, "Quality"),
-        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v)), "two"), el("p", { class: "hint" }, m.hint),
-        battery && s.upModel === "quality" ? plugNote() : ""));
+        seg(UPSCALE_MODELS, s.upModel, change((v) => (s.upModel = v))), el("p", { class: "hint" }, m.hint),
+        battery && s.upModel !== "fast" ? plugNote() : ""));
     }
     if (s.kind === "background") {
       const g = el("div", { class: "group" }, el("h3", {}, "New background"),

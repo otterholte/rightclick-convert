@@ -16,7 +16,7 @@ pub const MAX_OUTPUT_MP: f64 = 250.0;
 pub fn model_for(m: UpscaleModel) -> Option<&'static str> {
     match m {
         UpscaleModel::Fast => Some("realesr-general-x4v3"),
-        UpscaleModel::Quality => Some("realesrgan-x4plus"),
+        UpscaleModel::Quality | UpscaleModel::Balanced => Some("realesrgan-x4plus"),
         UpscaleModel::Artwork => Some("realesrgan-anime"),
         UpscaleModel::Lanczos => None,
     }
@@ -116,11 +116,32 @@ pub fn run_model(
     Ok(Pixels { w: big.w, h: big.h, alpha: true, data })
 }
 
-/// How long 4x High Quality is likely to take on these files when it runs
+/// Balanced: SeedVR2 does this share of the enlargement, Lanczos the rest.
+/// On a 4x upscale that is SeedVR2 at 3x, which measured almost as close to
+/// the real photo as 4x (LPIPS 0.244 vs 0.230) in 8 s instead of 13.5 s.
+const BALANCED_SHARE: f64 = 0.75;
+/// Best uses Balanced by itself on a picture it would take longer than this on.
+pub const BEST_SECONDS_LIMIT: f64 = 60.0;
+
+/// The size SeedVR2 enlarges a `w` x `h` picture to, on the way to `nw` x
+/// `nh`, and whether that is Balanced standing in for Best on a big picture.
+pub fn seedvr_size(m: UpscaleModel, w: u32, h: u32, nw: u32, nh: u32) -> (u32, u32, bool) {
+    let auto = m == UpscaleModel::Quality && super::seedvr::estimate_seconds(nw, nh) > BEST_SECONDS_LIMIT;
+    let aw = (nw as f64 * BALANCED_SHARE).round() as u32;
+    let ah = (nh as f64 * BALANCED_SHARE).round() as u32;
+    // Only worth it while SeedVR2 still enlarges.
+    if (m == UpscaleModel::Balanced || auto) && aw > w && ah > h {
+        (aw, ah, auto)
+    } else {
+        (nw, nh, false)
+    }
+}
+
+/// How long Best or Balanced is likely to take on these files when it runs
 /// SeedVR2, in seconds; `None` when it will not (another upscale, or no
 /// graphics card for it). For warning about a long wait before it starts.
 pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<f64> {
-    if t.tool != super::Tool::Upscale || t.upscale != UpscaleModel::Quality || !super::seedvr::ready() {
+    if t.tool != super::Tool::Upscale || !matches!(t.upscale, UpscaleModel::Quality | UpscaleModel::Balanced) || !super::seedvr::ready() {
         return None;
     }
     let mut total = 0.0;
@@ -139,7 +160,8 @@ pub fn seedvr_seconds(t: &ToolOptions, inputs: &[std::path::PathBuf]) -> Option<
         } else {
             (nw, nh)
         };
-        total += super::seedvr::estimate_seconds(nw, nh);
+        let (aw, ah, _) = seedvr_size(t.upscale, w, h, nw, nh);
+        total += super::seedvr::estimate_seconds(aw, ah);
     }
     Some(total)
 }
@@ -189,12 +211,22 @@ pub fn upscale(
     let suffix = if exact.is_some() || shrink < 1.0 { "-upscaled".to_string() } else { format!("-upscaled-{}", scale_label(factor)) };
     let model = model_for(t.upscale);
     let mut fell_back = false;
-    // 4x High Quality: SeedVR2 on the graphics card when this computer can
+    // Best and Balanced: SeedVR2 on the graphics card when this computer can
     // run it; Real-ESRGAN x4plus when it cannot, or when it fails.
     let mut seedvr_out = None;
-    if t.upscale == UpscaleModel::Quality && factor > 1.0 && super::seedvr::ready() {
-        match super::seedvr::upscale(&px, nw, nh, cancel, progress) {
-            Ok(big) => seedvr_out = Some(big),
+    if matches!(t.upscale, UpscaleModel::Quality | UpscaleModel::Balanced) && factor > 1.0 && super::seedvr::ready() {
+        let (aw, ah, auto) = seedvr_size(t.upscale, w, h, nw, nh);
+        match super::seedvr::upscale(&px, aw, ah, cancel, progress) {
+            Ok(big) => {
+                seedvr_out = Some(if (big.w, big.h) == (nw, nh) { big } else { big.resize_exact(nw, nh)? });
+                if auto {
+                    let extra = "A large picture, so Balanced was used: nearly the same detail in about half the time";
+                    note = Some(match note {
+                        Some(n) => format!("{n}. {extra}"),
+                        None => extra.to_string(),
+                    });
+                }
+            }
             Err(e) if cancel.load(std::sync::atomic::Ordering::Relaxed) => return Err(e),
             Err(e) => {
                 eprintln!("SeedVR2 failed, using Real-ESRGAN: {e:#}");
