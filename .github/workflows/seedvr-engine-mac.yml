@@ -20,7 +20,8 @@ on:
 env:
   # The same engine version as the Windows download (seedvr2-engine).
   SD_TAG: master-1204-682da3a
-  ZIP: sd-682da3a-macos-universal.zip
+  # Not "ZIP": the zip program reads that as its own options.
+  ENGINE_ZIP: sd-682da3a-macos-universal.zip
 
 jobs:
   build:
@@ -99,19 +100,19 @@ jobs:
           cp sd/ggml/LICENSE out/ggml-LICENSE.txt
           cp sd/thirdparty/libwebp/COPYING out/libwebp-LICENSE.txt
           cp sd/thirdparty/libwebm/LICENSE.TXT out/libwebm-LICENSE.txt
-          (cd out && zip "$GITHUB_WORKSPACE/$ZIP" sd-cli *.metallib *-LICENSE.txt)
-          ls -l "$ZIP"
-          echo "bytes: $(stat -f%z "$ZIP")" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "sha256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd out && zip "$GITHUB_WORKSPACE/$ENGINE_ZIP" sd-cli *.metallib *-LICENSE.txt)
+          ls -l "$ENGINE_ZIP"
+          echo "bytes: $(stat -f%z "$ENGINE_ZIP")" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "sha256: $(shasum -a 256 "$ENGINE_ZIP" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: seedvr2-engine-mac
-          path: ${{ env.ZIP }}
+          path: ${{ env.ENGINE_ZIP }}
 
       - name: Put it on models-v1
         if: inputs.upload
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload models-v1 "$ZIP" --clobber
+        run: gh release upload models-v1 "$ENGINE_ZIP" --clobber
