@@ -79,7 +79,9 @@ jobs:
         run: |
           cp sd/LICENSE out/stable-diffusion.cpp-LICENSE.txt
           cp sd/ggml/LICENSE out/ggml-LICENSE.txt
-          (cd out && zip -X "../$ZIP" sd-cli stable-diffusion.cpp-LICENSE.txt ggml-LICENSE.txt)
+          cp sd/thirdparty/libwebp/COPYING out/libwebp-LICENSE.txt
+          cp sd/thirdparty/libwebm/LICENSE.TXT out/libwebm-LICENSE.txt
+          (cd out && zip -X "../$ZIP" sd-cli *-LICENSE.txt)
           ls -l "$ZIP"
           echo "bytes: $(stat -f%z "$ZIP")" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
