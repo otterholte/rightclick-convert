@@ -9,9 +9,13 @@
 //! bigger than 1536 x 1536 output pixels are done in overlapping regions,
 //! one run of `sd-cli` each, then blended together.
 //!
-//! Only on Windows, and only with a graphics card of its own (not one built
-//! into the processor): anywhere else, or when the card cannot run it, the
-//! upscale uses Real-ESRGAN x4plus as before.
+//! On Windows it runs on any PC: on a graphics card when there is one, else
+//! on the graphics built into the processor, else on the processor itself.
+//! The last two take minutes rather than seconds (measured on an i7-11800H:
+//! 2 min 43 s on its UHD Graphics, 3 min 10 s on the processor, against
+//! 11 s on the RTX 3060), so the app says how long before it starts and
+//! learns this PC's real speed from each run. Elsewhere, or when it fails,
+//! the upscale uses Real-ESRGAN x4plus as before.
 
 use super::models;
 use crate::image_conv::Pixels;
@@ -43,41 +47,60 @@ const OVERLAP: u32 = 128;
 /// stays small. (Untiled, it needs several GB above 768 x 768.)
 const VAE_TILE: u32 = 512;
 
-/// Seconds to start sd-cli and load the model (once per tile), and seconds
-/// per output megapixel, measured on an RTX 3060 Laptop GPU. For the "this
-/// may take a while" warning and the progress ring.
+/// Seconds to start sd-cli and load the model (once per tile). For the time
+/// estimate and the progress ring, with `Kind::seconds_per_mp`.
 const LOAD_SECONDS: f64 = 2.0;
-/// Measured 2026-12-08 (Vulkan, one region): 18.5 s for 1600 x 1128, about
-/// 9 s per megapixel after loading; a little more here for a hot laptop.
-const SECONDS_PER_MP: f64 = 11.0;
+
+/// What SeedVR2 runs on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// A graphics card of its own.
+    Card,
+    /// Graphics built into the processor.
+    Builtin,
+    /// The processor alone.
+    Processor,
+}
+
+impl Kind {
+    /// Seconds per output megapixel until this PC has been measured.
+    /// Measured 2026-12-08 on Eli's laptop, one region of 1200 x 846: RTX
+    /// 3060 Laptop 18.5 s for 1600 x 1128 (about 9 s/MP after loading, a
+    /// little more for a hot laptop); Intel UHD Graphics (11th gen) 163 s;
+    /// i7-11800H alone 190 s. Newer built-in graphics (Iris Xe, Arc,
+    /// Radeon 780M) should be quicker; the first run tells.
+    fn seconds_per_mp(self) -> f64 {
+        match self {
+            Kind::Card => 11.0,
+            Kind::Builtin => 160.0,
+            Kind::Processor => 185.0,
+        }
+    }
+}
+
+/// A device sd-cli can run on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// What sd-cli calls it: "Vulkan1", "CPU".
+    pub name: String,
+    /// What it is: "Intel(R) UHD Graphics".
+    pub label: String,
+    pub kind: Kind,
+}
 
 /// This build can use SeedVR2 at all.
 pub fn supported() -> bool {
     cfg!(all(windows, target_arch = "x86_64"))
 }
 
-/// The models SeedVR2 needs: none where it is not supported, or on a PC
-/// with no graphics card of its own, which would download 2.5 GB it cannot
-/// use.
+/// The models SeedVR2 needs: none where it is not supported. Every PC that
+/// can run it gets it, graphics card or not.
 pub fn model_ids() -> Vec<&'static str> {
-    if supported() && has_card() {
+    if supported() {
         vec![ENGINE, DIT, VAE]
     } else {
         vec![]
     }
-}
-
-/// Is there a graphics card that is not built into the processor? Asks
-/// sd-cli once it is installed; before that, the display adapters Windows
-/// lists (good enough to decide whether to download it).
-pub fn has_card() -> bool {
-    if !card_listed() {
-        return false;
-    }
-    if models::is_installed(ENGINE) {
-        return device().is_some();
-    }
-    true
 }
 
 /// Windows lists a graphics card that is not built into the processor (or
@@ -114,19 +137,71 @@ fn display_adapters() -> Vec<String> {
     }
 }
 
-/// Everything is installed and there is a graphics card to run it on.
+/// Everything is installed and there is something to run it on.
 pub fn ready() -> bool {
     supported() && model_ids().iter().all(|id| models::is_installed(id)) && device().is_some()
 }
 
-/// Roughly how long enlarging to `w` x `h` takes, in seconds, on a mid-range
-/// laptop graphics card.
+/// How long enlarging to `w` x `h` takes on this PC, in seconds: measured
+/// here before when it has run, else the usual speed for its kind of chip.
 pub fn estimate_seconds(w: u32, h: u32) -> f64 {
     let mp = w as f64 * h as f64 / 1e6;
     // Tiles overlap, so they cover more than the picture.
     let tiles = plan(w, h, TILE_SIDES[0]);
     let covered: f64 = tiles.iter().map(|t| t.2 as f64 * t.3 as f64 / 1e6).sum();
-    tiles.len() as f64 * LOAD_SECONDS + covered.max(mp) * SECONDS_PER_MP
+    tiles.len() as f64 * LOAD_SECONDS + covered.max(mp) * seconds_per_mp()
+}
+
+/// Seconds per output megapixel on this PC's device.
+fn seconds_per_mp() -> f64 {
+    match device() {
+        Some(d) => learned(&d.label).unwrap_or(d.kind.seconds_per_mp()),
+        None => Kind::Card.seconds_per_mp(),
+    }
+}
+
+/// This PC's device has run SeedVR2 before, so the estimate is measured.
+pub fn measured() -> bool {
+    device().is_some_and(|d| learned(&d.label).is_some())
+}
+
+/// Seconds per megapixel measured on each device, one "label<TAB>seconds"
+/// line each, next to the add-on's settings.
+fn speed_file() -> PathBuf {
+    crate::catalog::data_dir().join("seedvr2-speed.txt")
+}
+
+fn learned(label: &str) -> Option<f64> {
+    parse_speeds(&std::fs::read_to_string(speed_file()).ok()?).into_iter().find(|(l, _)| l == label).map(|(_, s)| s)
+}
+
+fn parse_speeds(text: &str) -> Vec<(String, f64)> {
+    text.lines()
+        .filter_map(|l| {
+            let (label, s) = l.split_once('\t')?;
+            let s: f64 = s.trim().parse().ok()?;
+            (s.is_finite() && s > 0.0).then(|| (label.to_string(), s))
+        })
+        .collect()
+}
+
+/// Remember how fast a run went: half the old figure and half the new, so
+/// one slow run (a hot laptop, something else busy) does not swing it.
+fn learn(label: &str, seconds_per_mp: f64) {
+    if !seconds_per_mp.is_finite() || !(1.0..5000.0).contains(&seconds_per_mp) {
+        return;
+    }
+    let path = speed_file();
+    let mut all = std::fs::read_to_string(&path).map(|t| parse_speeds(&t)).unwrap_or_default();
+    match all.iter_mut().find(|(l, _)| l == label) {
+        Some((_, s)) => *s = (*s + seconds_per_mp) / 2.0,
+        None => all.push((label.to_string(), seconds_per_mp)),
+    }
+    let text: String = all.iter().map(|(l, s)| format!("{l}\t{s:.2}\n")).collect();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&path, text);
 }
 
 fn sd_cli() -> Result<PathBuf> {
@@ -138,38 +213,88 @@ fn sd_cli() -> Result<PathBuf> {
     Ok(exe)
 }
 
-/// Integrated graphics share the computer's memory and are too slow for
-/// this; software renderers are slower still.
+/// Graphics built into the processor, going by the name (sd-cli's own
+/// "uma" flag is used when it gives one).
 fn integrated(description: &str) -> bool {
     let d = description.to_ascii_lowercase();
-    ["intel(r) uhd", "intel(r) hd", "intel(r) iris", "intel(r) graphics", "llvmpipe", "microsoft basic", "swiftshader"]
-        .iter()
-        .any(|k| d.contains(k))
-        || (d.contains("amd radeon(tm)") && d.contains("graphics") && !d.contains(" rx"))
-        || d == "amd radeon graphics"
+    ["intel(r) uhd", "intel(r) hd", "intel(r) iris", "intel(r) graphics", "intel(r) arc(tm) graphics"].iter().any(|k| d.contains(k))
+        || (d.starts_with("amd radeon") && d.ends_with("graphics") && !d.contains(" rx"))
 }
 
-/// The Vulkan device to run on: the first graphics card that is not built
-/// into the processor. Asked of `sd-cli` once per run of the app.
-pub fn device() -> Option<String> {
-    static DEV: OnceLock<Option<String>> = OnceLock::new();
-    DEV.get_or_init(|| {
-        if let Ok(d) = std::env::var("RCC_SEEDVR2_DEVICE") {
-            return Some(d);
+/// Graphics drawn by the processor in software: slower than sd-cli's own
+/// processor code.
+fn software(description: &str) -> bool {
+    let d = description.to_ascii_lowercase();
+    ["llvmpipe", "microsoft basic", "swiftshader", "lavapipe"].iter().any(|k| d.contains(k))
+}
+
+/// Every device sd-cli can run on, best first: graphics cards, then
+/// built-in graphics, then the processor. Asked of `sd-cli` once per run
+/// of the app. RCC_SEEDVR2_DEVICE puts one of them ("Vulkan1", "CPU")
+/// first, for testing.
+fn devices() -> &'static [Device] {
+    static ALL: OnceLock<Vec<Device>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let Ok(exe) = sd_cli() else { return vec![] };
+        let Ok(out) = crate::util::quiet_command(&exe).arg("--list-devices").output() else { return vec![] };
+        let listing = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        let mut all = list_devices(&listing);
+        if let Ok(want) = std::env::var("RCC_SEEDVR2_DEVICE") {
+            if let Some(i) = all.iter().position(|d| d.name.eq_ignore_ascii_case(&want)) {
+                let d = all.remove(i);
+                all.insert(0, d);
+            }
         }
-        let exe = sd_cli().ok()?;
-        let out = crate::util::quiet_command(&exe).arg("--list-devices").output().ok()?;
-        pick_device(&String::from_utf8_lossy(&out.stdout))
+        all
     })
-    .clone()
 }
 
-fn pick_device(listing: &str) -> Option<String> {
-    listing
+/// The device to run on.
+pub fn device() -> Option<Device> {
+    devices().first().cloned()
+}
+
+/// Where to try again when built-in graphics cannot finish: the processor.
+fn fallback(failed: &Device) -> Option<Device> {
+    devices().iter().find(|d| d.kind == Kind::Processor && d.name != failed.name).cloned()
+}
+
+/// Read `sd-cli --list-devices`: "Vulkan0<TAB>name" lines, plus its log's
+/// "ggml_vulkan: 0 = name (...) | uma: 1 |" lines, where uma (memory shared
+/// with the processor) marks built-in graphics.
+fn list_devices(listing: &str) -> Vec<Device> {
+    let mut uma = std::collections::HashMap::new();
+    for l in listing.lines() {
+        let Some(rest) = l.trim().strip_prefix("ggml_vulkan: ") else { continue };
+        let Some((n, info)) = rest.split_once(" = ") else { continue };
+        if n.trim().parse::<u32>().is_ok() {
+            if let Some(flag) = info.split('|').map(str::trim).find_map(|f| f.strip_prefix("uma:")) {
+                uma.insert(format!("vulkan{}", n.trim()), flag.trim() == "1");
+            }
+        }
+    }
+    let mut all: Vec<Device> = listing
         .lines()
         .filter_map(|l| l.split_once('\t'))
-        .find(|(name, desc)| name.to_ascii_lowercase().starts_with("vulkan") && !integrated(desc))
-        .map(|(name, _)| name.trim().to_string())
+        .filter_map(|(name, label)| {
+            let (name, label) = (name.trim(), label.trim());
+            let lower = name.to_ascii_lowercase();
+            let kind = if lower == "cpu" {
+                Kind::Processor
+            } else if lower.starts_with("vulkan") && !software(label) {
+                if uma.get(&lower).copied().unwrap_or_else(|| integrated(label)) {
+                    Kind::Builtin
+                } else {
+                    Kind::Card
+                }
+            } else {
+                return None;
+            };
+            Some(Device { name: name.to_string(), label: label.to_string(), kind })
+        })
+        .collect();
+    all.sort_by_key(|d| d.kind as u8);
+    all
 }
 
 /// One tile: where it comes from in the input and goes in the output.
@@ -335,9 +460,23 @@ fn out_of_memory(log: &str) -> bool {
 /// smoothly on its own, as the other upscalers do. A card short of memory
 /// is tried again with smaller tiles.
 pub fn upscale(px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Pixels> {
+    let device = device().ok_or_else(|| anyhow!("Nothing on this computer can run SeedVR2"))?;
+    let result = upscale_on(&device, px, nw, nh, cancel, progress);
+    // Built-in graphics drivers are the least tested: if they cannot
+    // finish, the processor can, at about the same speed.
+    if result.is_err() && device.kind == Kind::Builtin && !cancel.load(Ordering::Relaxed) {
+        if let Some(cpu) = fallback(&device) {
+            eprintln!("SeedVR2 failed on {}, trying the processor: {:#}", device.label, result.as_ref().err().unwrap());
+            return upscale_on(&cpu, px, nw, nh, cancel, progress);
+        }
+    }
+    result
+}
+
+fn upscale_on(device: &Device, px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Pixels> {
     let mut result = Err(anyhow!("SeedVR2 did not run"));
     for (i, side) in TILE_SIDES.iter().enumerate() {
-        result = attempt(px, nw, nh, *side, i + 1 == TILE_SIDES.len(), cancel, progress);
+        result = attempt(device, px, nw, nh, *side, i == 0, i + 1 == TILE_SIDES.len(), cancel, progress);
         match &result {
             Err(e) if e.downcast_ref::<OutOfMemory>().is_some() && !cancel.load(Ordering::Relaxed) => {
                 eprintln!("{e}; trying smaller tiles");
@@ -348,7 +487,18 @@ pub fn upscale(px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(d
     result
 }
 
-fn attempt(px: &Pixels, nw: u32, nh: u32, side: u32, last_try: bool, cancel: &AtomicBool, progress: &(dyn Fn(f32) + Sync)) -> Result<Pixels> {
+#[allow(clippy::too_many_arguments)]
+fn attempt(
+    device: &Device,
+    px: &Pixels,
+    nw: u32,
+    nh: u32,
+    side: u32,
+    first_try: bool,
+    last_try: bool,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(f32) + Sync),
+) -> Result<Pixels> {
     let exe = sd_cli()?;
     // RCC_SEEDVR2_DIT: another SeedVR2 GGUF, for comparing quantisations.
     let dit = match std::env::var_os("RCC_SEEDVR2_DIT") {
@@ -356,7 +506,6 @@ fn attempt(px: &Pixels, nw: u32, nh: u32, side: u32, last_try: bool, cancel: &At
         None => models::require(DIT)?,
     };
     let vae = models::require(VAE)?;
-    let device = device().ok_or_else(|| anyhow!("No graphics card that can run SeedVR2 was found"))?;
     let scratch = Scratch::new()?;
     let plan = tiles(px.w, px.h, nw, nh, side);
     let mut jobs = Vec::new();
@@ -369,18 +518,26 @@ fn attempt(px: &Pixels, nw: u32, nh: u32, side: u32, last_try: bool, cancel: &At
     // One run of sd-cli per region: in one long run its memory use creeps
     // up until every region spills out of video memory and takes ten times
     // as long. Starting it again costs about two seconds.
-    let seconds: Vec<f64> = plan.iter().map(|t| tile_seconds(t.ow, t.oh)).collect();
+    let rate = learned(&device.label).unwrap_or(device.kind.seconds_per_mp());
+    let seconds: Vec<f64> = plan.iter().map(|t| LOAD_SECONDS + t.ow as f64 * t.oh as f64 / 1e6 * rate).collect();
     let total: f64 = seconds.iter().sum();
     let mut before = 0.0;
     for (i, job) in jobs.iter().enumerate() {
         let script_path = scratch.0.join(format!("tile{i}.dgl"));
         std::fs::write(&script_path, script(&dit, &vae, std::slice::from_ref(job)))?;
         let expected = seconds[i];
-        run_tile(&exe, &device, &script_path, &scratch.0, expected, last_try, cancel, &|f| {
+        let started = Instant::now();
+        run_tile(&exe, device, &script_path, &scratch.0, expected, last_try, cancel, &|f| {
             progress(((before + f * expected) / total) as f32 * 0.95)
         })?;
         if !job.1.is_file() {
             bail!("SeedVR2 finished without saving its picture");
+        }
+        // Learn this PC's speed from regions big enough to time well, and
+        // not from a retry, which may have spilled out of video memory.
+        let mp = job.2 as f64 * job.3 as f64 / 1e6;
+        if first_try && mp >= 0.25 {
+            learn(&device.label, (started.elapsed().as_secs_f64() - LOAD_SECONDS).max(0.1) / mp);
         }
         before += expected;
     }
@@ -408,20 +565,17 @@ fn attempt(px: &Pixels, nw: u32, nh: u32, side: u32, last_try: bool, cancel: &At
     Ok(Pixels { w: nw, h: nh, alpha: true, data })
 }
 
-/// Seconds one tile of `w` x `h` takes, start-up included.
-fn tile_seconds(w: u32, h: u32) -> f64 {
-    LOAD_SECONDS + w as f64 * h as f64 / 1e6 * SECONDS_PER_MP
-}
-
 /// Run `sd-cli` on one tile's script. Gives up early, as `OutOfMemory`,
 /// when the card runs out of memory: sd-cli would carry on in a fallback
 /// that takes minutes, and a smaller tile is quicker. Unless this is the
-/// last try, a tile that takes many times longer than it should is treated
-/// the same way: it has spilled out of video memory.
+/// last try, a tile that takes many times longer than it should on a
+/// graphics card is treated the same way: it has spilled out of video
+/// memory. Built-in graphics and the processor use the computer's memory,
+/// so they are just slow, and are left to finish.
 #[allow(clippy::too_many_arguments)]
 fn run_tile(
     exe: &Path,
-    device: &str,
+    device: &Device,
     script_path: &Path,
     dir: &Path,
     expected: f64,
@@ -433,13 +587,16 @@ fn run_tile(
     // In script mode the engine picks a card itself and ignores --backend
     // (seen 2026-12-08), so it is shown only the one chosen here: on a PC
     // that lists its built-in graphics first it could otherwise use those.
-    if let Some(n) = device.strip_prefix("Vulkan").filter(|n| n.parse::<u32>().is_ok()) {
-        cmd.env("GGML_VK_VISIBLE_DEVICES", n);
-    }
+    // The processor: no Vulkan device at all (an index nothing has).
+    let visible = match device.name.strip_prefix("Vulkan").filter(|n| n.parse::<u32>().is_ok()) {
+        Some(n) => n.to_string(),
+        None => "99".to_string(),
+    };
+    cmd.env("GGML_VK_VISIBLE_DEVICES", visible);
     let mut child = cmd
         .args(["-M", "dgl", "--script"])
         .arg(script_path)
-        .args(["--backend", device])
+        .args(["--backend", if device.kind == Kind::Processor { "cpu" } else { "vulkan0" }])
         .current_dir(dir)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -488,7 +645,7 @@ fn run_tile(
             let _ = reader.join();
             return Err(OutOfMemory(tail(&log.lock().unwrap())).into());
         }
-        if !last_try && elapsed > too_slow {
+        if !last_try && device.kind == Kind::Card && elapsed > too_slow {
             stop(&mut child);
             let _ = reader.join();
             return Err(OutOfMemory(format!("a tile took over {too_slow:.0} s")).into());
@@ -559,13 +716,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn picks_the_graphics_card_not_the_processor_graphics() {
+    fn picks_the_graphics_card_then_built_in_graphics_then_the_processor() {
+        let first = |l: &str| list_devices(l).first().map(|d| (d.name.clone(), d.kind));
         let l = "Vulkan0\tIntel(R) UHD Graphics\nVulkan1\tNVIDIA GeForce RTX 3060 Laptop GPU\nCPU\tIntel Core\n";
-        assert_eq!(pick_device(l), Some("Vulkan1".into()));
-        assert_eq!(pick_device("Vulkan0\tAMD Radeon RX 7600\n"), Some("Vulkan0".into()));
-        assert_eq!(pick_device("Vulkan0\tAMD Radeon(TM) Graphics\nCPU\tAMD Ryzen\n"), None);
-        assert_eq!(pick_device("Vulkan0\tIntel(R) Iris(R) Xe Graphics\n"), None);
-        assert_eq!(pick_device("CPU\tsomething\n"), None);
+        assert_eq!(first(l), Some(("Vulkan1".into(), Kind::Card)));
+        assert_eq!(list_devices(l).iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::Card, Kind::Builtin, Kind::Processor]);
+        assert_eq!(first("Vulkan0\tAMD Radeon RX 7600\n"), Some(("Vulkan0".into(), Kind::Card)));
+        assert_eq!(first("Vulkan0\tAMD Radeon(TM) Graphics\nCPU\tAMD Ryzen\n"), Some(("Vulkan0".into(), Kind::Builtin)));
+        assert_eq!(first("Vulkan0\tAMD Radeon 780M Graphics\nCPU\tAMD Ryzen\n"), Some(("Vulkan0".into(), Kind::Builtin)));
+        assert_eq!(first("Vulkan0\tIntel(R) Iris(R) Xe Graphics\n"), Some(("Vulkan0".into(), Kind::Builtin)));
+        assert_eq!(first("Vulkan0\tllvmpipe (LLVM 17)\nCPU\tsomething\n"), Some(("CPU".into(), Kind::Processor)));
+        // sd-cli's own "uma" flag wins over the name.
+        let l = "ggml_vulkan: 0 = Some New Chip (Vendor) | uma: 1 | fp16: 1\nggml_vulkan: 1 = Big Card (Vendor) | uma: 0 |\nVulkan0\tSome New Chip\nVulkan1\tBig Card\nCPU\tcpu\n";
+        assert_eq!(first(l), Some(("Vulkan1".into(), Kind::Card)));
+        assert_eq!(list_devices(l)[1].kind, Kind::Builtin);
+        assert!(list_devices("").is_empty());
         assert!(virtual_adapter("Microsoft Basic Display Adapter"));
         assert!(!virtual_adapter("NVIDIA GeForce RTX 3060 Laptop GPU"));
     }
@@ -614,6 +779,12 @@ mod tests {
         assert!(s.contains(r#"dit_path = "C:/m/dit.gguf""#));
         assert!(s.contains("fn main()"));
         assert!(s.starts_with("# version: 0.0.0\nvar {"));
+    }
+
+    #[test]
+    fn reads_measured_speeds() {
+        let s = parse_speeds("Intel(R) UHD Graphics\t158.20\nbad line\nNVIDIA GeForce RTX 3060 Laptop GPU\t9.5\nX\tnan\n");
+        assert_eq!(s, vec![("Intel(R) UHD Graphics".to_string(), 158.2), ("NVIDIA GeForce RTX 3060 Laptop GPU".to_string(), 9.5)]);
     }
 
     #[test]

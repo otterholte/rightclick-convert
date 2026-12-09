@@ -67,7 +67,7 @@ pub fn manifest() -> &'static Manifest {
     M.get_or_init(|| {
         let mut m = full_manifest().clone();
         m.models.retain(|x| x.os.as_deref().map(|os| os == std::env::consts::OS).unwrap_or(true));
-        if m.models.iter().any(|x| x.gpu) && !super::seedvr::card_listed() {
+        if m.models.iter().any(|x| x.gpu) && !super::seedvr::supported() {
             m.models.retain(|x| !x.gpu);
         }
         m
