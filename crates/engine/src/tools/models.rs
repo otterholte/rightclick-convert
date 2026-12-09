@@ -411,6 +411,13 @@ fn unpack(m: &Model, zip_path: &Path, dest: &Path) -> Result<()> {
         }
         let mut f = std::fs::File::create(&out).with_context(|| format!("Could not write {}", out.display()))?;
         std::io::copy(&mut entry, &mut f).with_context(|| format!("Could not write {}", out.display()))?;
+        // On a Mac, a program in the zip must stay runnable.
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            drop(f);
+            std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode & 0o755))?;
+        }
     }
     std::fs::write(dest.join(UNPACKED_MARK), &m.sha256)?;
     Ok(())

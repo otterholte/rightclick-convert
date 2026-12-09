@@ -2,8 +2,8 @@
 # from stable-diffusion.cpp's docs/models/seedvr2.md example (MIT).
 #
 # The app puts a `var { ... }` block in front of this with dit_path,
-# vae_path, seed, vae_tiled, vae_tile and vae_overlap (the VAE's own tiling,
-# in pixels) and jobs: a list of { input, output, w, h }, each a picture to
+# vae_path, backend ("CPU", or "" for the graphics chip), seed, vae_tiled,
+# vae_tile and vae_overlap (the VAE's own tiling, in pixels) and jobs: a list of { input, output, w, h }, each a picture to
 # enlarge to w x h. The app sends one job per run.
 
 fn prepare_frames(frames, width, height, count) {
@@ -49,11 +49,11 @@ fn upscale_job(job, dit, vae, embedding, seed, tiles) {
 }
 
 fn main() {
-    dit = load_dit(dit_path, family = "seedvr2")
+    dit = load_dit(dit_path, family = "seedvr2", backend = backend)
     # Direct convolution: the other way (im2col) needs several GB of scratch
     # memory at these sizes and crawls once it spills out of video memory.
     # Left on "auto", a quick timing test picks either from run to run.
-    vae = load_vae(vae_path, conv_direct_mode = "on")
+    vae = load_vae(vae_path, conv_direct_mode = "on", backend = backend)
     embedding = seedvr2::positive_embedding(dit)
     tiles = tiling(enabled = vae_tiled, tile_size_w = vae_tile, tile_size_h = vae_tile, target_overlap = vae_overlap)
     return map(jobs, process = upscale_job, dit = dit, vae = vae, embedding = embedding, seed = seed, tiles = tiles)

@@ -3,7 +3,8 @@
 //! where Real-ESRGAN smooths it away.
 //!
 //! It runs in stable-diffusion.cpp's `sd-cli` (MIT), a separate program
-//! that comes with the AI add-on, on the graphics card through Vulkan. The
+//! that comes with the AI add-on: on Windows through Vulkan, on a Mac
+//! through Metal on Apple silicon (an Intel Mac uses its processor). The
 //! picture is written to a private temporary folder, `sd-cli` runs a small
 //! script (`seedvr2.dgl`) over it, and the result is read back. Pictures
 //! bigger than 1536 x 1536 output pixels are done in overlapping regions,
@@ -14,8 +15,10 @@
 //! The last two take minutes rather than seconds (measured on an i7-11800H:
 //! 2 min 43 s on its UHD Graphics, 3 min 10 s on the processor, against
 //! 11 s on the RTX 3060), so the app says how long before it starts and
-//! learns this PC's real speed from each run. Elsewhere, or when it fails,
-//! the upscale uses Real-ESRGAN x4plus as before.
+//! learns this PC's real speed from each run. Macs get the same, from our
+//! own build of `sd-cli` (`.github/workflows/seedvr-engine-mac.yml`): the
+//! project's own needs the newest macOS. Elsewhere (Windows on Arm), or
+//! when it fails, the upscale uses Real-ESRGAN x4plus as before.
 
 use super::models;
 use crate::image_conv::Pixels;
@@ -26,7 +29,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub const ENGINE: &str = "seedvr2-engine";
+/// The engine is a different download on each system; the model files are
+/// the same.
+pub const ENGINE: &str = if cfg!(target_os = "macos") { "seedvr2-engine-mac" } else { "seedvr2-engine" };
 pub const DIT: &str = "seedvr2-3b";
 pub const VAE: &str = "seedvr2-vae";
 
@@ -56,6 +61,9 @@ const LOAD_SECONDS: f64 = 2.0;
 pub enum Kind {
     /// A graphics card of its own.
     Card,
+    /// An Apple silicon Mac's graphics (Metal), which shares the Mac's
+    /// memory.
+    Apple,
     /// Graphics built into the processor.
     Builtin,
     /// The processor alone.
@@ -72,6 +80,10 @@ impl Kind {
     fn seconds_per_mp(self) -> f64 {
         match self {
             Kind::Card => 11.0,
+            // Not measured yet (no Apple silicon Mac to hand): a guess, a
+            // few times slower than the RTX 3060. The first run on each Mac
+            // replaces it, and until then the estimate says "Roughly".
+            Kind::Apple => 45.0,
             Kind::Builtin => 160.0,
             Kind::Processor => 185.0,
         }
@@ -81,7 +93,7 @@ impl Kind {
 /// A device sd-cli can run on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    /// What sd-cli calls it: "Vulkan1", "CPU".
+    /// What sd-cli calls it: "Vulkan1", "MTL0", "CPU".
     pub name: String,
     /// What it is: "Intel(R) UHD Graphics".
     pub label: String,
@@ -90,7 +102,7 @@ pub struct Device {
 
 /// This build can use SeedVR2 at all.
 pub fn supported() -> bool {
-    cfg!(all(windows, target_arch = "x86_64"))
+    cfg!(any(all(windows, target_arch = "x86_64"), target_os = "macos"))
 }
 
 /// The models SeedVR2 needs: none where it is not supported. Every PC that
@@ -206,9 +218,20 @@ fn learn(label: &str, seconds_per_mp: f64) {
 
 fn sd_cli() -> Result<PathBuf> {
     let dir = models::require(ENGINE)?;
-    let exe = dir.join("sd-cli.exe");
+    let name = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
+    let exe = dir.join(name);
     if !exe.is_file() {
-        bail!("The SeedVR2 engine is incomplete: sd-cli.exe is missing");
+        bail!("The SeedVR2 engine is incomplete: {name} is missing");
+    }
+    // A zip unpacked by something that dropped the permissions.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(md) = std::fs::metadata(&exe) {
+            if md.permissions().mode() & 0o111 == 0 {
+                let _ = std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755));
+            }
+        }
     }
     Ok(exe)
 }
@@ -254,7 +277,8 @@ pub fn device() -> Option<Device> {
     devices().first().cloned()
 }
 
-/// Where to try again when built-in graphics cannot finish: the processor.
+/// Where to try again when built-in or Apple graphics cannot finish: the
+/// processor.
 fn fallback(failed: &Device) -> Option<Device> {
     devices().iter().find(|d| d.kind == Kind::Processor && d.name != failed.name).cloned()
 }
@@ -281,6 +305,8 @@ fn list_devices(listing: &str) -> Vec<Device> {
             let lower = name.to_ascii_lowercase();
             let kind = if lower == "cpu" {
                 Kind::Processor
+            } else if lower.starts_with("mtl") || lower.starts_with("metal") {
+                Kind::Apple
             } else if lower.starts_with("vulkan") && !software(label) {
                 if uma.get(&lower).copied().unwrap_or_else(|| integrated(label)) {
                     Kind::Builtin
@@ -416,15 +442,18 @@ fn dgl_str(p: &Path) -> String {
     serde_json::to_string(&p.to_string_lossy().replace('\\', "/")).unwrap_or_default()
 }
 
-fn script(dit: &Path, vae: &Path, jobs: &[(PathBuf, PathBuf, u32, u32)]) -> String {
+/// `backend`: "CPU" for the processor, or "" for the engine's own choice
+/// (the one graphics chip it is shown).
+fn script(dit: &Path, vae: &Path, backend: &str, jobs: &[(PathBuf, PathBuf, u32, u32)]) -> String {
     let list: Vec<String> = jobs
         .iter()
         .map(|(i, o, w, h)| format!("{{ input = {}, output = {}, w = {w}, h = {h} }}", dgl_str(i), dgl_str(o)))
         .collect();
     format!(
-        "# version: 0.0.0\nvar {{\n    dit_path = {}\n    vae_path = {}\n    seed = 42\n    vae_tiled = true\n    vae_tile = {VAE_TILE}\n    vae_overlap = 0.25\n    jobs = [{}]\n}}\n\n{}",
+        "# version: 0.0.0\nvar {{\n    dit_path = {}\n    vae_path = {}\n    backend = {}\n    seed = 42\n    vae_tiled = true\n    vae_tile = {VAE_TILE}\n    vae_overlap = 0.25\n    jobs = [{}]\n}}\n\n{}",
         dgl_str(dit),
         dgl_str(vae),
+        serde_json::to_string(backend).unwrap_or_default(),
         list.join(", "),
         SCRIPT
     )
@@ -464,7 +493,7 @@ pub fn upscale(px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(d
     let result = upscale_on(&device, px, nw, nh, cancel, progress);
     // Built-in graphics drivers are the least tested: if they cannot
     // finish, the processor can, at about the same speed.
-    if result.is_err() && device.kind == Kind::Builtin && !cancel.load(Ordering::Relaxed) {
+    if result.is_err() && matches!(device.kind, Kind::Builtin | Kind::Apple) && !cancel.load(Ordering::Relaxed) {
         if let Some(cpu) = fallback(&device) {
             eprintln!("SeedVR2 failed on {}, trying the processor: {:#}", device.label, result.as_ref().err().unwrap());
             return upscale_on(&cpu, px, nw, nh, cancel, progress);
@@ -524,7 +553,8 @@ fn attempt(
     let mut before = 0.0;
     for (i, job) in jobs.iter().enumerate() {
         let script_path = scratch.0.join(format!("tile{i}.dgl"));
-        std::fs::write(&script_path, script(&dit, &vae, std::slice::from_ref(job)))?;
+        let backend = if device.kind == Kind::Processor { "CPU" } else { "" };
+        std::fs::write(&script_path, script(&dit, &vae, backend, std::slice::from_ref(job)))?;
         let expected = seconds[i];
         let started = Instant::now();
         run_tile(&exe, device, &script_path, &scratch.0, expected, last_try, cancel, &|f| {
@@ -587,7 +617,9 @@ fn run_tile(
     // In script mode the engine picks a card itself and ignores --backend
     // (seen 2026-12-08), so it is shown only the one chosen here: on a PC
     // that lists its built-in graphics first it could otherwise use those.
-    // The processor: no Vulkan device at all (an index nothing has).
+    // The processor: no Vulkan device at all (an index nothing has). On a
+    // Mac there is one graphics chip at most, and the script itself asks
+    // for the processor when that is the choice.
     let visible = match device.name.strip_prefix("Vulkan").filter(|n| n.parse::<u32>().is_ok()) {
         Some(n) => n.to_string(),
         None => "99".to_string(),
@@ -731,6 +763,9 @@ mod tests {
         assert_eq!(first(l), Some(("Vulkan1".into(), Kind::Card)));
         assert_eq!(list_devices(l)[1].kind, Kind::Builtin);
         assert!(list_devices("").is_empty());
+        // An Apple silicon Mac: its graphics first, the processor after.
+        let l = "MTL0\tApple M2\nCPU\tApple M2\n";
+        assert_eq!(list_devices(l).iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::Apple, Kind::Processor]);
         assert!(virtual_adapter("Microsoft Basic Display Adapter"));
         assert!(!virtual_adapter("NVIDIA GeForce RTX 3060 Laptop GPU"));
     }
@@ -774,7 +809,8 @@ mod tests {
     #[test]
     fn the_script_names_every_job() {
         let jobs = vec![(PathBuf::from(r"C:\a b\in0.png"), PathBuf::from(r"C:\a b\out0.png"), 64, 48)];
-        let s = script(Path::new(r"C:\m\dit.gguf"), Path::new(r"C:\m\vae.safetensors"), &jobs);
+        let s = script(Path::new(r"C:\m\dit.gguf"), Path::new(r"C:\m\vae.safetensors"), "CPU", &jobs);
+        assert!(s.contains(r#"backend = "CPU""#));
         assert!(s.contains(r#"input = "C:/a b/in0.png", output = "C:/a b/out0.png", w = 64, h = 48"#));
         assert!(s.contains(r#"dit_path = "C:/m/dit.gguf""#));
         assert!(s.contains("fn main()"));

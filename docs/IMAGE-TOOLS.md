@@ -190,7 +190,7 @@ photo.jpg` shows the decision without running it.
 
 | Tool | Model | Download | Why this one |
 | --- | --- | --- | --- |
-| Upscale (Windows with a graphics card) | SeedVR2 3B, Q4_K, run by stable-diffusion.cpp | 1.93 GB + 501 MB VAE + 33 MB engine | Real skin, fabric and foliage texture instead of the smooth "AI" look; closer to the real photo than Real-ESRGAN on 10 of the 12 test pictures. See below. |
+| Upscale (Best, Windows and Mac) | SeedVR2 3B, Q4_K, run by stable-diffusion.cpp | 1.93 GB + 501 MB VAE + 33 MB engine | Real skin, fabric and foliage texture instead of the smooth "AI" look; closer to the real photo than Real-ESRGAN on 10 of the 12 test pictures. See below. |
 | Upscale (elsewhere, or when the card cannot run SeedVR2) | Real-ESRGAN x4plus | 64 MB | Visibly more texture than General v3; about 8 times slower. |
 | Custom Resolution, "Quick" in the window | Real-ESRGAN General v3 | 5 MB | 2 s for a 512-pixel picture on a processor alone, 200 MB of memory. (2× Fast and 4× Standard left the menu on 2026-12-08: Upscale replaced them.) |
 | Enhance Artwork | Real-ESRGAN Anime 6B | 17 MB | Clean lines on illustrations. |
@@ -219,12 +219,14 @@ eye across the board. The Q4_K file was kept after comparing; a larger Q6_K
   `sd-cli.exe` (Vulkan build), which the add-on downloads and unpacks. The app
   writes the picture to a private temporary folder, has `sd-cli` run
   `seedvr2.dgl` on it, and reads the result back.
-- **Which card.** `sd-cli --list-devices`, first Vulkan device that is not
-  built into the processor (Intel UHD/Iris, AMD "Radeon Graphics"). With none,
-  or on a Mac, Upscale uses Real-ESRGAN x4plus instead. A PC whose Windows
-  lists no graphics card of its own does not download SeedVR2 at all
-  (`"gpu": true` in the manifest).
-  `RCC_SEEDVR2_DEVICE=Vulkan1` overrides the choice.
+- **Which chip.** `sd-cli --list-devices`: a graphics card of its own first,
+  then graphics built into the processor (Intel UHD/Iris, AMD "Radeon
+  Graphics"), then the processor. On a Mac, Apple silicon's graphics (Metal),
+  else the processor; the Mac `sd-cli` is our own universal build
+  (`seedvr-engine-mac.yml`). Every Windows x64 PC and every Mac downloads
+  SeedVR2; Windows on Arm uses Real-ESRGAN x4plus (`"gpu": true` in the
+  manifest marks what it skips). `RCC_SEEDVR2_DEVICE=Vulkan1` (or `CPU`)
+  overrides the choice.
 - **Regions and tiles.** The model sees up to 1536 × 1536 output pixels in
   one run of `sd-cli`; bigger pictures are split into overlapping regions
   (128 pixels, blended), one run each. Inside a region, sd-cli encodes and

@@ -96,7 +96,7 @@ open image model, and it is recorded here rather than resolved.
 
 ### The SeedVR2 engine (stable-diffusion.cpp)
 
-Upscale on Windows runs SeedVR2 in **stable-diffusion.cpp** (`sd-cli.exe`
+Upscale on Windows and Mac runs SeedVR2 in **stable-diffusion.cpp** (`sd-cli.exe`
 and its ggml libraries, MIT, by leejet and contributors), the official Windows
 Vulkan build `master-1204-682da3a`, downloaded with the add-on from its GitHub
 release and checked against the SHA-256 in `models/manifest.json`. It is not
@@ -107,6 +107,13 @@ the Vulkan loader that comes with the card's driver; nothing from a GPU vendor
 is redistributed. The release zip also carries libwebp and libwebm (BSD-3-Clause)
 and BoringSSL (Apache-2.0, older parts ISC) with their licence files, which are unpacked
 next to the program.
+
+On a Mac, the same engine version is built from source by
+`.github/workflows/seedvr-engine-mac.yml` (the project's own Mac download needs
+the newest macOS): one universal `sd-cli`, Metal on Apple silicon and the
+processor on Intel, for macOS 11 or newer. Its zip, on this project's
+`models-v1` release, holds only `sd-cli`, with libwebp and libwebm
+(BSD-3-Clause) compiled in, and the licence files of all four.
 
 ## What was left out
 

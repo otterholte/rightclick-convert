@@ -51,6 +51,35 @@ jobs:
           name: models
           path: models-out
 
+      # Best (SeedVR2) runs on Macs too. Its files come from their own
+      # sources, not the models build, so fetch them the way the app does.
+      - uses: actions/cache@v4
+        with:
+          path: seedvr2-cache
+          key: seedvr2-mac-${{ hashFiles('models/manifest.json') }}
+
+      - name: SeedVR2 files
+        env:
+          RCC_MODELS: ${{ github.workspace }}/seedvr2-cache
+        run: |
+          cli=target/aarch64-apple-darwin/release/rcc-cli
+          $cli --models install seedvr2-engine-mac seedvr2-3b seedvr2-vae > /dev/null || $cli --models install seedvr2-engine-mac seedvr2-3b seedvr2-vae > /dev/null
+          cp -R seedvr2-cache/. models-out/
+
+      - name: Best really runs SeedVR2 here
+        env:
+          RCC_MODELS: ${{ github.workspace }}/models-out
+        run: |
+          cli=target/aarch64-apple-darwin/release/rcc-cli
+          models-out/sd-682da3a-macos-universal/sd-cli --list-devices || true
+          python3 -c "from PIL import Image; Image.open('testdata/in/photo.jpg').convert('RGB').resize((128, 96)).save('best-in.png')" 2>/dev/null \
+            || python3 -c "from PIL import Image; Image.new('RGB', (128, 96), (90, 140, 200)).save('best-in.png')"
+          $cli --tool upscale --upscale-model quality --plan best-in.png || true
+          $cli --tool upscale-4x-hq best-in.png 2>&1 | tee best.log
+          # A note means it fell back to Real-ESRGAN.
+          grep -q '"type":"itemDone".*"note":null' best.log || { echo "Best did not run SeedVR2 on this Mac" >&2; exit 1; }
+          python3 -c "from PIL import Image; im = Image.open('best-in-upscaled-4x.png'); print('result', im.size); assert im.size == (512, 384)"
+
       - name: Unit tests
         run: cargo test --release --target aarch64-apple-darwin -p rcc-engine -p rcc-catalog
 

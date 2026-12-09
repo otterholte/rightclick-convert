@@ -64,13 +64,16 @@ SeedVR2 3B (Windows only)      Apache 2.0. Copyright (c) 2025 ByteDance Ltd.
                                GGUF file: https://huggingface.co/moonbox-dev/SeedVR2-3B-GGUF
                                VAE file: https://huggingface.co/Comfy-Org/SeedVR2
 stable-diffusion.cpp           MIT. Copyright (c) 2023 leejet. Runs SeedVR2.
-(Windows only, with ggml)      https://github.com/leejet/stable-diffusion.cpp
+(with ggml)                    https://github.com/leejet/stable-diffusion.cpp
                                ggml: MIT, Copyright (c) 2023-2026 The ggml authors.
                                Downloaded with the AI tools as the project's own
                                Windows Vulkan release, which also holds libwebp,
                                libwebm (BSD 3-Clause) and BoringSSL (Apache 2.0,
                                with older parts under ISC); their licence texts are in the
                                same folder.
+                               On a Mac, our own build of the same version
+                               (one sd-cli program, with libwebp and libwebm,
+                               BSD 3-Clause, compiled in).
 
 The audit behind this list, including what was left out and why, is in
 docs/LICENSING.md.
