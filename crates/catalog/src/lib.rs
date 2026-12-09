@@ -429,7 +429,7 @@ pub fn tool_group_label(group: ToolGroup) -> Option<&'static str> {
 
 // ---------------------------------------------------------- the AI add-on
 //
-// Upscale, Remove Background and Restore Photo are an add-on: off until the
+// Upscale, Remove Background and Colorize are an add-on: off until the
 // user adds them, which downloads their models into a folder of the user's
 // choosing. Whether they are added, and where, is kept in a two-line text
 // file that the app, the Windows menu and the Finder menu can all read

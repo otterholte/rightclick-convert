@@ -170,10 +170,13 @@
       const list = ids.map((id) => MODELS.find((x) => x.id === id)).filter(Boolean);
       const total = list.reduce((a, x) => a + x.bytes, 0);
       let done = 0;
+      // ?demo=slowdl pretends to be a 1.2 MB/s connection, to see the time left.
+      const slow = demo.includes("slowdl");
       for (const x of list) {
-        for (let k = 1; k <= 8; k++) {
-          await new Promise((r) => setTimeout(r, 90));
-          listeners.models.forEach((cb) => cb({ type: "progress", id: x.id, name: x.name, have: (x.bytes * k) / 8, bytes: x.bytes, done: done + (x.bytes * k) / 8, total }));
+        for (let have = 0; have < x.bytes; ) {
+          await new Promise((r) => setTimeout(r, slow ? 250 : 90));
+          have = Math.min(x.bytes, have + (slow ? 314573 : x.bytes / 8));
+          listeners.models.forEach((cb) => cb({ type: "progress", id: x.id, name: x.name, have, bytes: x.bytes, done: done + have, total }));
         }
         done += x.bytes; x.installed = true;
       }

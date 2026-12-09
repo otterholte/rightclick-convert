@@ -21,7 +21,7 @@ const Tools = (() => {
     format: "",
     exts: new Set(["jpg", "jpeg", "jfif", "png", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff", "gif"]),
   };
-  // The AI add-on: Upscale, Remove Background and Restore Photo are only
+  // The AI add-on: Upscale, Remove Background and Colorize are only
   // there once the user has added them (one download, to a folder they pick).
   let addon = { on: true };
   const AI_KINDS = new Set(["upscale", "background", "colorize"]);
@@ -162,13 +162,34 @@ const Tools = (() => {
   // ------------------------------------------------- models and downloads
   const mb = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB" : (n / 1073741824).toFixed(2) + " GB");
   let downloadWaiter = null;
+  // Speed over the last few seconds, for "1.2 MB/s · about 45 minutes left".
+  let samples = [];
+  const speedNow = (done) => {
+    const now = Date.now();
+    if (samples.length && done < samples[samples.length - 1].done) samples = [];
+    samples.push({ t: now, done });
+    while (samples.length > 2 && now - samples[0].t > 8000) samples.shift();
+    const first = samples[0], secs = (now - first.t) / 1000;
+    return secs >= 2 ? (done - first.done) / secs : null;
+  };
+  const timeLeft = (secs) => {
+    const m = Math.round(secs / 60);
+    if (secs < 60) return "less than a minute left";
+    if (m < 60) return `about ${m} minute${m === 1 ? "" : "s"} left`;
+    const h = Math.floor(m / 60), r = Math.round((m % 60) / 5) * 5;
+    return `about ${h} hour${h === 1 ? "" : "s"}${r ? ` ${r} min` : ""} left`;
+  };
+  const rate = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB/s" : Math.max(1, Math.round(n / 1024)) + " KB/s");
   window.backend.onModelsEvent?.((e) => {
     if (e.type === "progress") {
       const frac = e.total ? e.done / e.total : 0;
+      const speed = speedNow(e.done);
+      const eta = speed > 0 ? ` · ${rate(speed)} · ${timeLeft((e.total - e.done) / speed)}` : " · measuring speed…";
+      const line = `${e.name} · ${mb(e.done)} of ${mb(e.total)}${e.done < e.total ? eta : ""}`;
       $("dl-bar").firstElementChild.style.width = Math.round(frac * 100) + "%";
-      $("dl-status").textContent = `${e.name} · ${mb(e.done)} of ${mb(e.total)}`;
+      $("dl-status").textContent = line;
       $("ad-bar").firstElementChild.style.width = Math.round(frac * 100) + "%";
-      $("ad-status").textContent = `${e.name} · ${mb(e.done)} of ${mb(e.total)}`;
+      $("ad-status").textContent = line;
       for (const row of document.querySelectorAll(`[data-model="${e.id}"] .m-state`)) row.textContent = Math.round((100 * e.have) / e.bytes) + "%";
       return;
     }
@@ -200,7 +221,7 @@ const Tools = (() => {
       const run = async () => {
         busy = true;
         $("dl-go").disabled = true; $("dl-progress").hidden = false; $("dl-error").hidden = true;
-        $("dl-bar").firstElementChild.style.width = "0%"; $("dl-status").textContent = "Starting…";
+        $("dl-bar").firstElementChild.style.width = "0%"; $("dl-status").textContent = "Starting…"; samples = [];
         const r = await install(need.missing.map((m) => m.id));
         busy = false;
         if (r.type === "done") return finish(true);
@@ -228,7 +249,7 @@ const Tools = (() => {
     if (sum) {
       sum.textContent = addon.problem ? addon.problem
         : addon.on ? `Added. ${mb(addon.totalBytes - addon.missingBytes)} in ${addon.folder}`
-        : `Upscale, Remove Background and Restore Photo. Free; a one-time download of about ${mb(addon.totalBytes)}.`;
+        : `Upscale, Remove Background and Colorize. Free; a one-time download of about ${mb(addon.totalBytes)}.`;
       sum.classList.toggle("err", !!addon.problem);
       $("ad-open").textContent = addon.on ? "Manage…" : "Add free…";
     }
@@ -243,7 +264,7 @@ const Tools = (() => {
       const on = addon.on, need = addon.missingBytes;
       $("ad-lead").textContent = on
         ? "The free AI tools are added. Right-click a picture and look under Image Tools. They run on this computer: no internet needed, and your pictures are never uploaded."
-        : "Upscale, Remove Background and Restore Photo are free. No account, no limits, nothing to pay later. One download and they are yours: they run on this computer, work without the internet, and your pictures are never uploaded.";
+        : "Upscale, Remove Background and Colorize are free. No account, no limits, nothing to pay later. One download and they are yours: they run on this computer, work without the internet, and your pictures are never uploaded.";
       $("ad-what").hidden = on;
       $("ad-folder").textContent = where.folder; $("ad-folder").title = where.folder;
       const room = (n) => (n >= 10 * 1073741824 ? Math.round(n / 1073741824) + " GB" : mb(n));
@@ -284,7 +305,7 @@ const Tools = (() => {
       $("ad-go").onclick = async () => {
         busy = true; show();
         $("ad-error").hidden = true; $("ad-progress").hidden = false;
-        $("ad-bar").firstElementChild.style.width = "0%"; $("ad-status").textContent = "Starting…";
+        $("ad-bar").firstElementChild.style.width = "0%"; $("ad-status").textContent = "Starting…"; samples = [];
         const r = await new Promise((res) => { downloadWaiter = res; B.addonAdd(chosen || null); });
         busy = false; $("ad-progress").hidden = true;
         await refreshAddon();
