@@ -42,6 +42,24 @@ jobs:
           name: models
           path: models-out
 
+      # Best (SeedVR2) runs on every Windows PC, this one included (it has no
+      # graphics card, so the processor). Its files come from their own
+      # sources, not the models build, so fetch them the way the app does.
+      - uses: actions/cache@v4
+        with:
+          path: seedvr2-cache
+          key: seedvr2-${{ hashFiles('models/manifest.json') }}
+
+      - name: SeedVR2 files
+        shell: pwsh
+        env:
+          RCC_MODELS: ${{ github.workspace }}\seedvr2-cache
+        run: |
+          ./target/release/rcc-cli --models install seedvr2-engine seedvr2-3b seedvr2-vae
+          if ($LASTEXITCODE) { ./target/release/rcc-cli --models install seedvr2-engine seedvr2-3b seedvr2-vae }
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item -Recurse -Force seedvr2-cache/* models-out/
+
       - name: Test files
         run: |
           python -m pip install --quiet pillow
