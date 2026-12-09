@@ -36,13 +36,22 @@ jobs:
           # Only what sd-cli needs (not CUDA's cutlass or the server's web page).
           git submodule update --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
 
+      - name: Metal compiler
+        run: |
+          # Newer Xcode ships the Metal compiler as a separate download.
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun -sdk macosx metal --version
+
       - name: Apple silicon (Metal)
         run: |
+          # The graphics code is compiled here into default.metallib, which
+          # sits next to sd-cli. (Embedded as source instead, every start of
+          # sd-cli spent about 26 s compiling it.)
           cmake -S sd -B build-arm64 -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-            -DSD_METAL=ON -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF \
+            -DSD_METAL=ON -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=OFF -DGGML_METAL_MACOSX_VERSION_MIN=11.0 -DGGML_NATIVE=OFF \
             -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_BUILD_SHARED_LIBS=OFF
-          cmake --build build-arm64 --config Release --target sd-cli -j 4
+          cmake --build build-arm64 --config Release --target sd-cli ggml-metal-lib -j 4
 
       - name: Intel (processor)
         run: |
@@ -58,6 +67,8 @@ jobs:
         run: |
           mkdir out
           lipo -create build-arm64/bin/sd-cli build-x64/bin/sd-cli -output out/sd-cli
+          cp build-arm64/bin/*.metallib out/
+          ls -l out
           codesign --force --sign - out/sd-cli
           lipo out/sd-cli -verify_arch arm64 x86_64
           echo "Libraries it needs (system ones only):"
@@ -72,7 +83,8 @@ jobs:
 
       - name: It starts
         run: |
-          out/sd-cli --list-devices
+          out/sd-cli --list-devices 2>&1 | tee devices.log
+          grep -q "loading '.*default.metallib'" devices.log || { echo "sd-cli did not load default.metallib" >&2; exit 1; }
           # The Intel half, under Rosetta when the runner has it.
           if arch -x86_64 /usr/bin/true 2>/dev/null; then arch -x86_64 out/sd-cli --list-devices; else echo "No Rosetta here"; fi
 
@@ -82,7 +94,7 @@ jobs:
           cp sd/ggml/LICENSE out/ggml-LICENSE.txt
           cp sd/thirdparty/libwebp/COPYING out/libwebp-LICENSE.txt
           cp sd/thirdparty/libwebm/LICENSE.TXT out/libwebm-LICENSE.txt
-          (cd out && zip -X "../$ZIP" sd-cli *-LICENSE.txt)
+          (cd out && zip "$GITHUB_WORKSPACE/$ZIP" sd-cli *.metallib *-LICENSE.txt)
           ls -l "$ZIP"
           echo "bytes: $(stat -f%z "$ZIP")" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha256: $(shasum -a 256 "$ZIP" | cut -d' ' -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
