@@ -98,13 +98,13 @@ def check_file(path: Path, target: str):
     return f"{size} bytes"
 
 
-def case(name, group, args, target, expect_note=None, extra=None, expect_fail=None, allow_note=None):
+def case(name, group, args, target, expect_note=None, extra=None, expect_fail=None, allow_note=None, timeout=600):
     out = OUT / name
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     try:
-        events, secs = run([*args, "--out", out])
+        events, secs = run([*args, "--out", out], timeout=timeout)
     except subprocess.TimeoutExpired:
         results.append((group, name, "FAIL", "timed out", 0))
         return None
@@ -318,7 +318,9 @@ def tools_tests():
         assert light < 6, f"light and shade changed by {light:.1f}"
         named("-colorized")(outs, fin)
         return f"saturation {sat:.0f}, light kept to {light:.1f}"
-    ai("tool-colorize", ["ddcolor"], ["--tool", "restore-colorize", src / "grey.jpg"], "jpg", extra=colorized)
+    # Its first run on a Mac's graphics prepares the model (Core ML), which
+    # takes 6-9 minutes on GitHub's virtual Mac.
+    ai("tool-colorize", ["ddcolor"], ["--tool", "restore-colorize", src / "grey.jpg"], "jpg", extra=colorized, timeout=1200)
 
     # --- Models: a clear message when one is missing; downloads are checked --
     empty = OUT / "tool-no-models"
