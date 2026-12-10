@@ -466,6 +466,17 @@ fn tail(log: &str) -> String {
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('|') && !l.contains("it/s"))
         .collect();
+    // The lines that say what went wrong, when there are any: the last few
+    // lines are often just the model loading that came before.
+    let errors: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| {
+            let lower = l.to_ascii_lowercase();
+            l.starts_with("[E]") || ["error", "assert", "abort", "not supported", "unsupported", "failed"].iter().any(|k| lower.contains(k))
+        })
+        .collect();
+    let lines = if errors.is_empty() { lines } else { errors };
     lines[lines.len().saturating_sub(4)..].join(" / ")
 }
 
@@ -691,7 +702,8 @@ fn run_tile(
         if out_of_memory(&log) {
             return Err(OutOfMemory(tail(&log)).into());
         }
-        bail!("SeedVR2 could not finish ({})", tail(&log));
+        // The exit status says a crash ("signal: 11") from a plain failure.
+        bail!("SeedVR2 could not finish ({status}: {})", tail(&log));
     }
     progress(1.0);
     Ok(())
@@ -815,6 +827,19 @@ mod tests {
         assert!(s.contains(r#"dit_path = "C:/m/dit.gguf""#));
         assert!(s.contains("fn main()"));
         assert!(s.starts_with("# version: 0.0.0\nvar {"));
+    }
+
+    #[test]
+    fn errors_say_what_went_wrong() {
+        let log = "[I] loading tensors completed
+[E] ggml_metal: kernel not supported
+[I] freeing
+[I] done
+";
+        assert_eq!(tail(log), "[E] ggml_metal: kernel not supported");
+        assert_eq!(tail("[I] a
+[I] b
+"), "[I] a / [I] b");
     }
 
     #[test]

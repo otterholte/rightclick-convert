@@ -102,7 +102,9 @@ jobs:
         env:
           RCC_CLI: ${{ github.workspace }}/target/aarch64-apple-darwin/release/rcc-cli
           RCC_MODELS: ${{ github.workspace }}/models-out
-        run: python3 scripts/bench.py --runs 3
+        # Not Best (SeedVR2): on GitHub's virtual Mac it runs on the processor
+        # alone and takes most of an hour, which says nothing about real Macs.
+        run: python3 scripts/bench.py --runs 3 --skip "High Quality"
 
       - name: Installed app, Finder extension and right-click hand-over
         if: always()

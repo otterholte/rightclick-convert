@@ -2,6 +2,7 @@
 
     python scripts/bench.py            # two runs on the graphics card, one on the processor
     python scripts/bench.py --runs 3
+    python scripts/bench.py --skip "High Quality"   # leave out tools whose name has this
 
 Needs the models (`rcc-cli --models install all`) and Pillow. The first run on
 a graphics backend includes preparing the model for it (Core ML compiles each
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EXE = ".exe" if sys.platform == "win32" else ""
 CLI = Path(os.environ.get("RCC_CLI", ROOT / "target" / "release" / f"rcc-cli{EXE}"))
 RUNS = int(sys.argv[sys.argv.index("--runs") + 1]) if "--runs" in sys.argv else 2
+SKIP = sys.argv[sys.argv.index("--skip") + 1] if "--skip" in sys.argv else None
 
 
 def pictures(folder: Path):
@@ -88,6 +90,8 @@ def main():
     print("| " + " | ".join(head) + " |")
     print("| " + " | ".join(["---", "---"] + ["---:"] * (len(head) - 2)) + " |")
     for name, size, needs, args, picture in CASES:
+        if SKIP and SKIP in name:
+            continue
         if any(m not in have for m in needs):
             print(f"| {name} | {size} | " + " | ".join(["model not installed"] * (len(head) - 2)) + " |", flush=True)
             continue
