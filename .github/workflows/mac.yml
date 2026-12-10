@@ -79,6 +79,16 @@ jobs:
           # A note means it fell back to Real-ESRGAN.
           grep -q '"type":"itemDone".*"note":null' best.log || { echo "Best did not run SeedVR2 on this Mac" >&2; exit 1; }
           python3 -c "from PIL import Image; im = Image.open('best-in-upscaled-4x.png'); print('result', im.size); assert im.size == (512, 384)"
+          # Graphics that crashed once are not tried again: the second run
+          # goes straight to the processor, and its estimate says so.
+          if grep -q "SeedVR2 failed on" best.log; then
+            rm -f best-in-upscaled-4x.png
+            $cli --tool upscale --upscale-model quality --plan best-in.png | tee plan2.log || true
+            grep -q '"device":"processor"' plan2.log || { echo "The crashed graphics are still chosen" >&2; exit 1; }
+            $cli --tool upscale-4x-hq best-in.png 2>&1 | tee best2.log
+            ! grep -q "SeedVR2 failed on" best2.log || { echo "The crashed graphics were tried again" >&2; exit 1; }
+            grep -q '"type":"itemDone".*"note":null' best2.log
+          fi
 
       - name: Unit tests
         run: cargo test --release --target aarch64-apple-darwin -p rcc-engine -p rcc-catalog

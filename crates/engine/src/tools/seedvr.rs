@@ -272,9 +272,41 @@ fn devices() -> &'static [Device] {
     })
 }
 
-/// The device to run on.
+/// The device to run on: the best one that has not crashed here before.
 pub fn device() -> Option<Device> {
-    devices().first().cloned()
+    let all = devices();
+    if std::env::var_os("RCC_SEEDVR2_DEVICE").is_some() {
+        return all.first().cloned();
+    }
+    let crashed = crashed_here();
+    all.iter().find(|d| !crashed.contains(&d.label)).or(all.first()).cloned()
+}
+
+/// Graphics that could not finish SeedVR2 on this computer when the
+/// processor then could, one label a line, next to the add-on's settings.
+/// (A virtual Mac's emulated graphics crash, for one.) They are not tried
+/// again, so later runs do not spend the time and the estimate is right.
+fn crashed_file() -> PathBuf {
+    crate::catalog::data_dir().join("seedvr2-crashed.txt")
+}
+
+fn crashed_here() -> Vec<String> {
+    std::fs::read_to_string(crashed_file()).map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default()
+}
+
+fn remember_crash(label: &str) {
+    let mut all = crashed_here();
+    if all.iter().any(|l| l == label) {
+        return;
+    }
+    all.push(label.to_string());
+    let path = crashed_file();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&path, all.join("
+") + "
+");
 }
 
 /// Where to try again when built-in or Apple graphics cannot finish: the
@@ -507,7 +539,11 @@ pub fn upscale(px: &Pixels, nw: u32, nh: u32, cancel: &AtomicBool, progress: &(d
     if result.is_err() && matches!(device.kind, Kind::Builtin | Kind::Apple) && !cancel.load(Ordering::Relaxed) {
         if let Some(cpu) = fallback(&device) {
             eprintln!("SeedVR2 failed on {}, trying the processor: {:#}", device.label, result.as_ref().err().unwrap());
-            return upscale_on(&cpu, px, nw, nh, cancel, progress);
+            let on_cpu = upscale_on(&cpu, px, nw, nh, cancel, progress);
+            if on_cpu.is_ok() {
+                remember_crash(&device.label);
+            }
+            return on_cpu;
         }
     }
     result
